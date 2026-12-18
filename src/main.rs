@@ -9,6 +9,7 @@ mod github;
 mod http;
 mod install;
 mod platform;
+mod privileged;
 mod selfupdate;
 mod state;
 mod style;

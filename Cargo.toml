@@ -41,6 +41,8 @@ large_enum_variant = "allow"
 enum_variant_names = "allow"
 single_match_else = "allow"
 format_collect = "allow"
+# The install scripts read best as appended lines.
+format_push_string = "allow"
 
 [profile.release]
 lto = "thin"

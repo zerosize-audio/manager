@@ -11,6 +11,7 @@ use crate::catalog::{Release, Synth};
 use crate::http::{Client, Error};
 use crate::install::{self, Phase};
 use crate::platform::{self, Platform};
+use crate::privileged::{self, Op};
 use crate::selfupdate;
 use crate::state::{Record, Targets};
 
@@ -132,6 +133,7 @@ impl Worker {
                             });
                         }
                     },
+                    &mut |ops| self.elevated(&repo, ops, Phase::Installing),
                 );
                 self.send(Event::Installed { repo, result });
             }
@@ -140,10 +142,26 @@ impl Worker {
                     repo: repo.clone(),
                     phase: Phase::Removing,
                 });
-                let result = install::remove(&record);
+                let result = install::remove(&record, &mut |ops| {
+                    self.elevated(&repo, ops, Phase::Removing)
+                });
                 self.send(Event::Removed { repo, result });
             }
         }
+    }
+
+    /// Runs `ops` behind the system's permission prompt, showing that it waits on it.
+    fn elevated(&self, repo: &str, ops: &[Op], after: Phase) -> Result<(), String> {
+        self.send(Event::Progress {
+            repo: repo.to_owned(),
+            phase: Phase::Permission,
+        });
+        let result = privileged::elevated(ops);
+        self.send(Event::Progress {
+            repo: repo.to_owned(),
+            phase: after,
+        });
+        result
     }
 
     pub fn refresh(&self, platform: Platform, prereleases: bool) {

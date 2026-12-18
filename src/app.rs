@@ -13,7 +13,7 @@ use crate::catalog::{Release, Synth};
 use crate::install::Phase;
 use crate::platform::{self, Platform};
 use crate::selfupdate;
-use crate::state::{self, Installed, Settings, State, Targets};
+use crate::state::{self, Installed, Scope, Settings, State, Targets};
 use crate::style::{self, ACCENT_TEXT, Cx, Dot, INK, INK2, MUTED, ink, st};
 use crate::version;
 use crate::worker::{Event, Job, ManagerEvent, Worker};
@@ -720,6 +720,7 @@ impl App {
                 Phase::Verifying => ("CHECKING".to_owned(), None),
                 Phase::Installing => ("INSTALLING".to_owned(), None),
                 Phase::Removing => ("REMOVING".to_owned(), None),
+                Phase::Permission => ("WAITING FOR PERMISSION".to_owned(), None),
             };
             cx.text(
                 pos2(x, by - 10.0),
@@ -798,6 +799,40 @@ impl App {
         }
         y += 60.0;
 
+        cx.caption(pos2(x, y), "INSTALL FOR", INK2);
+        let mut sx = vx;
+        for (scope, label) in [(Scope::User, "THIS USER"), (Scope::AllUsers, "ALL USERS")] {
+            let w = cx.capsule_width(label).max(150.0);
+            let r = Rect::from_min_size(
+                pos2(sx, y + 8.0 - style::BUTTON_H / 2.0),
+                vec2(w, style::BUTTON_H),
+            );
+            if cx.capsule(r, label, self.settings.scope == scope, ("scope", label))
+                && self.settings.scope != scope
+            {
+                self.settings.scope = scope;
+                changed = true;
+            }
+            sx += w + 12.0;
+        }
+        if self.settings.scope == Scope::AllUsers {
+            let prompt = match self.platform.os {
+                platform::Os::MacOs => "your Mac's administrator password",
+                platform::Os::Windows => "the Windows administrator prompt",
+                platform::Os::Linux => "the administrator prompt (polkit)",
+            };
+            cx.text(
+                pos2(sx + 12.0, y + 8.0),
+                Align2::LEFT_CENTER,
+                &format!("Installs ask for {prompt}"),
+                13.0,
+                MUTED,
+                false,
+                0.0,
+            );
+        }
+        y += 60.0;
+
         let targets = self.targets();
         for &f in self.platform.formats() {
             cx.caption(pos2(x, y), &format!("{} FOLDER", f.label()), INK2);
@@ -829,7 +864,7 @@ impl App {
         y += 26.0;
         cx.paragraph(
             pos2(vx, y),
-            "Standalone apps and sound libraries go in a folder per synth here. Folders can be changed in settings.json, beside installed.json in the manager's config folder.",
+            "Standalone apps and sound libraries go in a folder per synth here, for this user. On macOS the manager also clears the quarantine flag from everything it installs. Folders can be changed in settings.json, beside installed.json in the manager's config folder.",
             13.0,
             MUTED,
             (area.max.x - 40.0 - vx).max(200.0),

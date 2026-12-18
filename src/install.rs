@@ -9,14 +9,20 @@ use sha2::{Digest, Sha256};
 use crate::catalog::{Release, Synth};
 use crate::http::Client;
 use crate::platform::{self, Format};
+use crate::privileged::{self, Elevate, Op};
 use crate::state::{Record, Targets};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Phase {
     Queued,
-    Downloading { done: u64, total: u64 },
+    Downloading {
+        done: u64,
+        total: u64,
+    },
     Verifying,
     Installing,
+    /// The system's permission prompt is open.
+    Permission,
     Removing,
 }
 
@@ -36,6 +42,7 @@ pub fn install(
     targets: &Targets,
     cache: &Path,
     progress: &mut dyn FnMut(Phase),
+    elevate: Elevate,
 ) -> Result<Record> {
     let downloads = cache.join("downloads");
     let archive = downloads.join(&release.asset.name);
@@ -64,6 +71,7 @@ pub fn install(
             &release.tag,
             prev,
             targets,
+            elevate,
         )
     });
     let _ = std::fs::remove_dir_all(&staging);
@@ -181,15 +189,6 @@ pub fn find_bundles(root: &Path) -> (Vec<(Format, PathBuf)>, Vec<PathBuf>) {
     (bundles, extras)
 }
 
-fn remove_path(p: &Path) -> std::io::Result<()> {
-    match std::fs::symlink_metadata(p) {
-        Ok(m) if m.is_dir() => std::fs::remove_dir_all(p),
-        Ok(_) => std::fs::remove_file(p),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e),
-    }
-}
-
 /// Copies a file, folder or symlink; calls `seen` with each file's path relative to `src`.
 fn copy_tree(
     src: &Path,
@@ -236,24 +235,20 @@ pub fn place(
     tag: &str,
     prev: Option<&Record>,
     targets: &Targets,
+    elevate: Elevate,
 ) -> Result<Record> {
     let (bundles, extras) = find_bundles(root);
+    let mut ops = Vec::new();
     let mut plugins = Vec::new();
     for (format, src) in &bundles {
         let Some(dir) = targets.plugin_dirs.get(format) else {
             continue;
         };
-        std::fs::create_dir_all(dir).map_err(io("cannot create", dir))?;
-        let name = src.file_name().unwrap_or_default();
-        let dest = dir.join(name);
-        // Copy beside it first, so a failed copy leaves the old plugin working.
-        let mut fresh = dest.clone().into_os_string();
-        fresh.push(".zsm-new");
-        let fresh = PathBuf::from(fresh);
-        remove_path(&fresh).map_err(io("cannot remove", &fresh))?;
-        copy_tree(src, &fresh, Path::new(""), &mut |_| {}).map_err(io("cannot copy to", &fresh))?;
-        remove_path(&dest).map_err(io("cannot replace", &dest))?;
-        std::fs::rename(&fresh, &dest).map_err(io("cannot replace", &dest))?;
+        let dest = dir.join(src.file_name().unwrap_or_default());
+        ops.push(Op::Replace {
+            src: src.clone(),
+            dest: dest.clone(),
+        });
         plugins.push(dest);
     }
     if plugins.is_empty() {
@@ -264,6 +259,17 @@ pub fn place(
         };
         return Err(format!("the release holds {found}"));
     }
+    // The previous version's plugins this one does not replace (another format, or the
+    // other of this user / all users), in the same batch: one permission prompt at most.
+    if let Some(prev) = prev {
+        ops.extend(
+            prev.plugins
+                .iter()
+                .filter(|p| !plugins.contains(p))
+                .map(|p| Op::Remove(p.clone())),
+        );
+    }
+    privileged::apply(&ops, elevate)?;
 
     let mut data_dir = None;
     let mut data_files = Vec::new();
@@ -281,24 +287,26 @@ pub fn place(
         data_dir = Some(dir);
     }
 
-    // Whatever the previous version had that this one does not.
-    if let Some(prev) = prev {
-        for p in &prev.plugins {
-            if !plugins.contains(p) {
-                let _ = remove_path(p);
-            }
-        }
+    // The previous version's extra files that this one does not have.
+    if let Some(prev) = prev
+        && let Some(old_dir) = &prev.data_dir
+    {
         let keep: BTreeSet<&PathBuf> = data_files.iter().collect();
-        if let Some(old_dir) = &prev.data_dir {
-            let stale: Vec<PathBuf> = prev
-                .data_files
-                .iter()
-                .filter(|f| data_dir.as_ref() != Some(old_dir) || !keep.contains(f))
-                .cloned()
-                .collect();
-            remove_files(old_dir, &stale);
-        }
+        let stale: Vec<PathBuf> = prev
+            .data_files
+            .iter()
+            .filter(|f| data_dir.as_ref() != Some(old_dir) || !keep.contains(f))
+            .cloned()
+            .collect();
+        remove_files(old_dir, &stale);
     }
+
+    // Plugins and standalone apps open without Gatekeeper's warning.
+    let mut cleared = plugins.clone();
+    if let Some(dir) = &data_dir {
+        cleared.push(dir.clone());
+    }
+    privileged::unquarantine(&cleared);
 
     Ok(Record {
         tag: tag.to_owned(),
@@ -330,10 +338,13 @@ fn remove_files(dir: &Path, files: &[PathBuf]) {
 }
 
 /// Uninstalls what `record` lists.
-pub fn remove(record: &Record) -> Result<()> {
-    for p in &record.plugins {
-        remove_path(p).map_err(io("cannot remove", p))?;
-    }
+pub fn remove(record: &Record, elevate: Elevate) -> Result<()> {
+    let ops: Vec<Op> = record
+        .plugins
+        .iter()
+        .map(|p| Op::Remove(p.clone()))
+        .collect();
+    privileged::apply(&ops, elevate)?;
     if let Some(dir) = &record.data_dir {
         remove_files(dir, &record.data_files);
     }
@@ -349,6 +360,11 @@ mod tests {
     fn write(p: &Path, s: &str) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, s).unwrap();
+    }
+
+    /// These tests write only to temporary folders: nothing should need permission.
+    fn no_elevation(ops: &[Op]) -> Result<()> {
+        panic!("asked for permission for {ops:?}")
     }
 
     fn targets(base: &Path, formats: &[Format]) -> Targets {
@@ -413,7 +429,7 @@ mod tests {
         let v1 = base.path().join("v1");
         zs16_windows(&v1, "one");
         write(&v1.join("old-only.txt"), "one");
-        let r1 = place(&v1, "ZS-16", "v0.1.1", None, &t).unwrap();
+        let r1 = place(&v1, "ZS-16", "v0.1.1", None, &t, &mut no_elevation).unwrap();
         let clap = base.path().join("clap/ZS-16.clap");
         let vst3 = base
             .path()
@@ -430,7 +446,7 @@ mod tests {
 
         let v2 = base.path().join("v2");
         zs16_windows(&v2, "two");
-        let r2 = place(&v2, "ZS-16", "v0.1.2", Some(&r1), &t).unwrap();
+        let r2 = place(&v2, "ZS-16", "v0.1.2", Some(&r1), &t, &mut no_elevation).unwrap();
         assert_eq!(r2.tag, "v0.1.2");
         assert_eq!(std::fs::read_to_string(&clap).unwrap(), "two");
         assert_eq!(std::fs::read_to_string(&vst3).unwrap(), "two");
@@ -440,7 +456,7 @@ mod tests {
         );
         assert!(!base.path().join("clap/ZS-16.clap.zsm-new").exists());
 
-        remove(&r2).unwrap();
+        remove(&r2, &mut no_elevation).unwrap();
         assert!(!clap.exists() && !base.path().join("vst3/ZS-16.vst3").exists());
         assert!(!data.join("sdcard_image/factory/kits/a4_dub.json").exists());
         assert_eq!(
@@ -465,6 +481,7 @@ mod tests {
             "v1",
             None,
             &targets(base.path(), &[Format::Clap]),
+            &mut no_elevation,
         )
         .unwrap();
         assert_eq!(r.plugins, [base.path().join("clap/digicore.clap")]);
@@ -476,6 +493,7 @@ mod tests {
             "v1",
             None,
             &targets(base.path(), &[Format::Au]),
+            &mut no_elevation,
         );
         assert!(none.unwrap_err().contains("formats you chose"));
     }

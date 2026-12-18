@@ -447,6 +447,7 @@ mod live {
             &targets,
             &base.path().join("cache"),
             &mut |_| {},
+            &mut |_| Err("no elevation in tests".into()),
         )
         .unwrap();
         eprintln!("{rec:#?}");
@@ -461,7 +462,7 @@ mod live {
                 .join("data/digicore/digicore-standalone")
                 .is_file()
         );
-        crate::install::remove(&rec).unwrap();
+        crate::install::remove(&rec, &mut |_| Err("no elevation in tests".into())).unwrap();
         assert!(!base.path().join("clap/digicore.clap").exists());
     }
 }

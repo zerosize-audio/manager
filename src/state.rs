@@ -31,6 +31,8 @@ pub struct State {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Install for this user, or for everyone (with the system's permission prompt).
+    pub scope: Scope,
     pub prereleases: bool,
     pub auto_update_manager: bool,
     /// Formats to install; the others are skipped.
@@ -42,12 +44,20 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            scope: Scope::User,
             prereleases: false,
             auto_update_manager: true,
             formats: Format::ALL.into_iter().collect(),
             plugin_dirs: BTreeMap::new(),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Scope {
+    #[default]
+    User,
+    AllUsers,
 }
 
 /// Where an install goes.
@@ -68,7 +78,12 @@ impl Settings {
                     .plugin_dirs
                     .get(&f)
                     .cloned()
-                    .or_else(|| platform::user_plugin_dir(platform.os, f))?;
+                    .or_else(|| match self.scope {
+                        Scope::User => platform::user_plugin_dir(platform.os, f),
+                        Scope::AllUsers => platform::system_plugin_dirs(platform.os, f)
+                            .into_iter()
+                            .next(),
+                    })?;
                 Some((f, dir))
             })
             .collect();
@@ -211,6 +226,42 @@ mod tests {
         assert_eq!(
             t.plugin_dirs,
             [(Format::Clap, PathBuf::from("/opt/clap"))].into()
+        );
+    }
+
+    #[test]
+    fn all_users_installs_to_the_system_folders() {
+        let s = Settings {
+            scope: Scope::AllUsers,
+            ..Settings::default()
+        };
+        let mac = Platform {
+            os: Os::MacOs,
+            arch: platform::Arch::Aarch64,
+        };
+        let t = s.targets(mac);
+        assert_eq!(
+            t.plugin_dirs[&Format::Au],
+            PathBuf::from("/Library/Audio/Plug-Ins/Components")
+        );
+        assert_eq!(
+            t.plugin_dirs[&Format::Vst3],
+            PathBuf::from("/Library/Audio/Plug-Ins/VST3")
+        );
+        let linux = Platform {
+            os: Os::Linux,
+            arch: platform::Arch::X86_64,
+        };
+        assert_eq!(
+            s.targets(linux).plugin_dirs[&Format::Clap],
+            PathBuf::from("/usr/lib/clap")
+        );
+        // An explicit folder still wins.
+        let mut s = s;
+        s.plugin_dirs.insert(Format::Clap, "/opt/clap".into());
+        assert_eq!(
+            s.targets(linux).plugin_dirs[&Format::Clap],
+            PathBuf::from("/opt/clap")
         );
     }
 

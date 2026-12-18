@@ -31,6 +31,20 @@ Everything else in the archive (standalone apps, sound libraries such as ZS-16's
 `~/Library/Application Support/zerosize-audio/<Synth>`, `%APPDATA%\zerosize-audio\<Synth>`
 or `~/.local/share/zerosize-audio/<Synth>`, which is where the synths look for it.
 
+### Installing for all users
+
+SETTINGS › INSTALL FOR › **ALL USERS** installs plugins to the system folders instead
+(`/Library/Audio/Plug-Ins/…`, `C:\Program Files\Common Files\VST3` and `…\CLAP`,
+`/usr/lib/vst3` and `/usr/lib/clap`). Each install then asks once, with the system's own
+prompt: the administrator password dialog on macOS, UAC on Windows, polkit (`pkexec`) on
+Linux. The same prompt appears for THIS USER if a plugin folder exists but isn't yours
+(some installers leave `~/Library/Audio/Plug-Ins/Components` owned by an administrator).
+Switching between the two moves installed synths on their next install or update.
+
+On macOS the manager clears the quarantine flag (`com.apple.quarantine`) from every
+plugin and standalone app it installs, so hosts load them without Gatekeeper's warning.
+Windows and Linux have no such flag; elevated installs on Windows also run `Unblock-File`.
+
 An update replaces the plugin bundles and the files the previous version installed.
 Removing a synth deletes only what the manager put there: presets you saved in the same
 folder stay.
@@ -89,7 +103,8 @@ without a version bump release nothing. Running managers pick up a new release a
 next start.
 
 The macOS app is not notarized. The first time, open it with right-click › Open, or clear
-the quarantine flag: `xattr -cr "Zerosize Manager.app"`.
+its own quarantine flag: `xattr -cr "Zerosize Manager.app"`. Updates it installs itself
+need neither.
 
 ## Licence
 

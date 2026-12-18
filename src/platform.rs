@@ -125,7 +125,8 @@ pub fn user_plugin_dir(os: Os, format: Format) -> Option<PathBuf> {
     }
 }
 
-/// System-wide folders, checked only to notice plugins installed by hand.
+/// System-wide folders: the first is where ALL USERS installs go; all are checked to
+/// notice plugins installed by hand.
 pub fn system_plugin_dirs(os: Os, format: Format) -> Vec<PathBuf> {
     match (os, format) {
         (Os::Linux, Format::Vst3) => vec!["/usr/lib/vst3".into(), "/usr/local/lib/vst3".into()],
