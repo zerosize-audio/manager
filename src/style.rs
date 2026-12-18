@@ -123,6 +123,32 @@ impl Cx<'_> {
         rect
     }
 
+    /// One line of text no wider than `max_width`: what does not fit is cut with an
+    /// ellipsis, and nothing is drawn when there is no room at all.
+    pub fn text_fit(
+        &self,
+        pos: Pos2,
+        align: Align2,
+        s: &str,
+        size: f32,
+        color: Color32,
+        mono: bool,
+        spacing: f32,
+        max_width: f32,
+    ) -> Rect {
+        if max_width < size {
+            return Rect::from_min_size(pos, egui::Vec2::ZERO);
+        }
+        let mut j = job(s, size, color, mono, spacing, max_width);
+        j.wrap.max_rows = 1;
+        j.wrap.break_anywhere = true;
+        j.wrap.overflow_character = Some('…');
+        let galley = self.painter().layout_job(j);
+        let rect = align.anchor_size(pos, galley.size());
+        self.painter().galley(rect.min, galley, color);
+        rect
+    }
+
     /// Wrapped body text from the top-left corner, cut to `max_lines`.
     pub fn paragraph(
         &self,

@@ -617,7 +617,7 @@ impl App {
                         if k > 0 {
                             y += 6.0;
                         }
-                        let r = cx.text(
+                        let r = cx.text_fit(
                             pos2(x0, y),
                             Align2::LEFT_TOP,
                             &h.to_uppercase(),
@@ -625,6 +625,7 @@ impl App {
                             strong,
                             true,
                             2.5,
+                            width,
                         );
                         y = r.max.y + 8.0;
                     }
@@ -736,7 +737,7 @@ impl App {
         let x = frame.max.x + 40.0;
         let right = rect.max.x - 40.0;
         let top = frame.min.y - 6.0;
-        let name = cx.text(
+        let name = cx.text_fit(
             pos2(x, top),
             Align2::LEFT_TOP,
             &synth.name,
@@ -744,6 +745,7 @@ impl App {
             INK,
             false,
             0.0,
+            right - x,
         );
 
         let latest = synth.release.as_ref().map(|r| version::display(&r.tag));
@@ -784,7 +786,7 @@ impl App {
         };
         let sy = name.max.y + 14.0;
         cx.dot(pos2(x + 4.0, sy + 13.0 * 0.5 + 1.0), dot);
-        let mut sr = cx.text(
+        let mut sr = cx.text_fit(
             pos2(x + 18.0, sy),
             Align2::LEFT_TOP,
             &line,
@@ -792,9 +794,10 @@ impl App {
             color,
             true,
             3.0,
+            right - x - 18.0,
         );
         if synth.release.as_ref().is_some_and(|r| r.prerelease) {
-            sr = cx.text(
+            sr = cx.text_fit(
                 pos2(sr.max.x + 16.0, sy),
                 Align2::LEFT_TOP,
                 "PRE-RELEASE",
@@ -802,6 +805,7 @@ impl App {
                 MUTED,
                 true,
                 3.0,
+                right - sr.max.x - 16.0,
             );
         }
         let _ = sr;
@@ -884,7 +888,7 @@ impl App {
                 Phase::Removing => ("REMOVING".to_owned(), None),
                 Phase::Permission => ("WAITING FOR PERMISSION".to_owned(), None),
             };
-            cx.text(
+            cx.text_fit(
                 pos2(x, by - 10.0),
                 Align2::LEFT_BOTTOM,
                 &label,
@@ -892,6 +896,7 @@ impl App {
                 INK2,
                 true,
                 2.0,
+                left_end - x,
             );
             cx.progress(x, left_end.max(x + 120.0), by + 6.0, f, time);
             cx.ui.ctx().request_repaint();
@@ -917,9 +922,16 @@ impl App {
             } else {
                 String::new()
             };
-            let text = format!("{}{size}", formats.join("  "));
-            if desc.max.y < by - 20.0 {
-                cx.text(
+            // When space is short the size goes first, then the whole line: a cut-off
+            // format name says nothing.
+            let room = left_end - x;
+            let text = [format!("{}{size}", formats.join("  ")), formats.join("  ")]
+                .into_iter()
+                .find(|t| cx.text_width(t, 12.0, true, 2.0) <= room);
+            if let Some(text) = text
+                && desc.max.y < by - 20.0
+            {
+                cx.text_fit(
                     pos2(x, by),
                     Align2::LEFT_CENTER,
                     &text,
@@ -927,6 +939,7 @@ impl App {
                     MUTED,
                     true,
                     2.0,
+                    left_end - x,
                 );
             }
         }
@@ -983,7 +996,7 @@ impl App {
                 platform::Os::Windows => "the Windows administrator prompt",
                 platform::Os::Linux => "the administrator prompt (polkit)",
             };
-            cx.text(
+            cx.text_fit(
                 pos2(sx + 12.0, y + 8.0),
                 Align2::LEFT_CENTER,
                 &format!("Installs ask for {prompt}"),
@@ -991,6 +1004,7 @@ impl App {
                 MUTED,
                 false,
                 0.0,
+                area.max.x - 34.0 - sx - 12.0,
             );
         }
         y += 60.0;
@@ -1002,7 +1016,7 @@ impl App {
                 .plugin_dirs
                 .get(&f)
                 .map_or_else(|| "NOT INSTALLED".to_owned(), |d| platform::shown(d));
-            cx.text(
+            cx.text_fit(
                 pos2(vx, y - 2.0),
                 Align2::LEFT_TOP,
                 &dir,
@@ -1010,11 +1024,12 @@ impl App {
                 INK,
                 false,
                 0.0,
+                area.max.x - 34.0 - vx,
             );
             y += 40.0;
         }
         cx.caption(pos2(x, y), "EXTRA FILES", INK2);
-        cx.text(
+        cx.text_fit(
             pos2(vx, y - 2.0),
             Align2::LEFT_TOP,
             &platform::shown(&targets.data_root),
@@ -1022,6 +1037,7 @@ impl App {
             INK,
             false,
             0.0,
+            area.max.x - 34.0 - vx,
         );
         y += 26.0;
         cx.paragraph(
@@ -1081,7 +1097,7 @@ impl App {
                 ACCENT_TEXT,
             ),
         };
-        cx.text(
+        cx.text_fit(
             pos2(vx, y),
             Align2::LEFT_TOP,
             &format!(
@@ -1093,10 +1109,11 @@ impl App {
             color,
             true,
             2.0,
+            area.max.x - 34.0 - vx,
         );
         if let Some(e) = self.errors.get("") {
             y += 30.0;
-            cx.text(
+            cx.text_fit(
                 pos2(vx, y),
                 Align2::LEFT_TOP,
                 e,
@@ -1104,6 +1121,7 @@ impl App {
                 ACCENT_TEXT,
                 false,
                 0.0,
+                area.max.x - 34.0 - vx,
             );
         }
 
