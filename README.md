@@ -1,0 +1,94 @@
+# Zerosize Manager
+
+Installs and updates the [zerosize-audio](https://github.com/zerosize-audio) synths on
+macOS, Windows and Linux, and keeps itself up to date.
+
+![The synth list](docs/synths.png)
+
+Each synth shows a screenshot, a description, the latest release and whether it is
+installed, up to date or out of date. **INSTALL ALL** installs every synth you don't have
+yet; **UPDATE ALL** updates every outdated one. The tabs along the bottom filter the list,
+as in Bluebox, whose look the manager borrows (in black on white).
+
+| | |
+|---|---|
+| ![Updates](docs/updates.png) **UPDATES**: what has a newer release | ![Settings](docs/settings.png) **SETTINGS**: formats, folders, pre-releases, self-update |
+
+## Where things go
+
+The manager downloads each synth's release archive for your system from GitHub, checks it
+against the release's `SHA256SUMS` when there is one, and copies its plugins to your
+per-user plugin folders, so it never needs administrator rights:
+
+| | VST3 | CLAP | AU |
+|---|---|---|---|
+| macOS | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/CLAP` | `~/Library/Audio/Plug-Ins/Components` |
+| Windows | `%LOCALAPPDATA%\Programs\Common\VST3` | `%LOCALAPPDATA%\Programs\Common\CLAP` | |
+| Linux | `~/.vst3` | `~/.clap` | |
+
+Everything else in the archive (standalone apps, sound libraries such as ZS-16's
+`sdcard_image`) goes to the synth's folder in the shared data folder:
+`~/Library/Application Support/zerosize-audio/<Synth>`, `%APPDATA%\zerosize-audio\<Synth>`
+or `~/.local/share/zerosize-audio/<Synth>`, which is where the synths look for it.
+
+An update replaces the plugin bundles and the files the previous version installed.
+Removing a synth deletes only what the manager put there: presets you saved in the same
+folder stay.
+
+The manager keeps its records in its config folder (`installed.json`, `settings.json`
+under `zerosize-audio/manager`). To install a format somewhere else, set it in
+`settings.json`:
+
+```json
+{ "plugin_dirs": { "Vst3": "C:\\Program Files\\Common Files\\VST3" } }
+```
+
+Plugins found in the usual folders that the manager did not install count as
+"version unknown" and are offered an update.
+
+## Which synths are listed
+
+[`catalog.json`](catalog.json) names the synths, with their descriptions, screenshots and
+plugin names. The manager reads it from this repository's `main` branch, so a synth can be
+added or reworded without a new manager release. Any other repository of the organisation
+with a release for your system is listed too, with its GitHub description and the first
+picture in its README. Repositories in `exclude` are not.
+
+Releases are matched to your system by their archive names (`…-Linux.zip`,
+`…-macos-arm64.zip`, `…-windows-x86_64.zip`, `.zip` or `.tar.gz`). Pre-releases are left
+out unless you turn them on in SETTINGS.
+
+GitHub allows 60 API requests an hour without signing in, about one refresh's worth per
+synth. If you hit the limit, the last list is shown; setting `GITHUB_TOKEN` (or
+`ZEROSIZE_GITHUB_TOKEN`) lifts it.
+
+## Self-update
+
+At start the manager looks for a newer release of itself. With **AUTO-UPDATE** on (the
+default) it downloads and installs it straight away and shows **RESTART FOR x.y.z** in the
+header; otherwise it shows the new version and installs it when clicked.
+
+## Building
+
+```sh
+cargo run --release
+cargo test                    # offline tests
+cargo test -- --ignored live  # lists the real releases and installs one into a temp folder
+```
+
+On Linux, building needs the X11/Wayland development headers listed in
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+## Releasing
+
+Bump `version` in `Cargo.toml`, then push a tag `vX.Y.Z`. CI builds the three systems,
+packages the macOS build as an ad-hoc signed `Zerosize Manager.app`, and publishes the
+release with `SHA256SUMS.txt`; running managers pick it up at their next start.
+
+The macOS app is not notarized. The first time, open it with right-click › Open, or clear
+the quarantine flag: `xattr -cr "Zerosize Manager.app"`.
+
+## Licence
+
+MIT OR Apache-2.0. The Geist fonts are under the SIL Open Font License
+([`assets/fonts/OFL.txt`](assets/fonts/OFL.txt)).

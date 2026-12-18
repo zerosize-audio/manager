@@ -1,0 +1,48 @@
+[package]
+name = "zerosize-manager"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+description = "Zerosize Audio plugin manager: installs and updates the zerosize-audio synths"
+repository = "https://github.com/zerosize-audio/manager"
+publish = false
+
+[dependencies]
+eframe = "0.33"
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+semver = "1"
+dirs = "6"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1"
+tar = "0.4"
+sha2 = "0.10"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+open = "5"
+self-replace = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+too_many_lines = "allow"
+many_single_char_names = "allow"
+too_many_arguments = "allow"
+# Names are lower-cased before these comparisons.
+case_sensitive_file_extension_comparisons = "allow"
+large_enum_variant = "allow"
+enum_variant_names = "allow"
+single_match_else = "allow"
+format_collect = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "none"

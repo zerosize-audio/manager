@@ -1,0 +1,33 @@
+{
+  "synths": [
+    {
+      "repo": "vxt",
+      "name": "VXT Emulator",
+      "description": "A Roland V-Synth XT that runs Roland's own OS. The SH-4 CPU and ESP effects chips are emulated closely enough for the original firmware to boot and make the sound. Bring the OS update ZIP from Roland's website.",
+      "screenshot": "docs/media/hd-home.png",
+      "plugins": ["VXT Emulator"]
+    },
+    {
+      "repo": "bluebox",
+      "name": "Bluebox",
+      "description": "The DSI Evolver desktop synthesizer, emulated at the hardware level: the PIC18 and ADSP-2191 run the instrument's unmodified firmware, and the analog voices are modelled at component level. Thru-zero FM and twelve filter models on top.",
+      "screenshot": "docs/screenshots/home.png",
+      "plugins": ["Bluebox"]
+    },
+    {
+      "repo": "zs-16",
+      "name": "ZS-16",
+      "description": "A TBD-compatible groovebox. It compiles the open-source CTAG TBD DSP engine and wraps it in a playable copy of the TBD-16 front panel, so the GrooveBoxRack and its sound processors run in your DAW.",
+      "screenshot": "docs/panel.jpg",
+      "plugins": ["ZS-16"]
+    },
+    {
+      "repo": "digicore",
+      "name": "digicore",
+      "description": "A lo-fi break mangler based on the Pikocore firmware by Zack Scholl. Drum loops play through 8-bit, 24 kHz sample memory and get chopped, repeated, reversed, stretched and gated in time with your song.",
+      "screenshot": "docs/media/play.png",
+      "plugins": ["digicore"]
+    }
+  ],
+  "exclude": ["manager", ".github"]
+}

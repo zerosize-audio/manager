@@ -1,0 +1,1032 @@
+//! The manager's one window: a header, the synth list and Bluebox-style tabs.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
+use std::time::Instant;
+
+use eframe::egui::{
+    self, Align2, CornerRadius, Rect, Sense, StrokeKind, TextureHandle, pos2, vec2,
+};
+
+use crate::catalog::{Release, Synth};
+use crate::install::Phase;
+use crate::platform::{self, Platform};
+use crate::selfupdate;
+use crate::state::{self, Installed, Settings, State, Targets};
+use crate::style::{self, ACCENT_TEXT, Cx, Dot, INK, INK2, MUTED, ink, st};
+use crate::version;
+use crate::worker::{Event, Job, ManagerEvent, Worker};
+
+const HEADER: f32 = 60.0;
+const TABS: f32 = 80.0;
+const MARGIN: f32 = 14.0;
+const CARD: f32 = 248.0;
+const SHOT_W: f32 = 352.0;
+const SHOT_H: f32 = 200.0;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    All,
+    Installed,
+    Updates,
+    Available,
+    Settings,
+}
+
+const PAGES: [(Page, &str); 5] = [
+    (Page::All, "ALL"),
+    (Page::Installed, "INSTALLED"),
+    (Page::Updates, "UPDATES"),
+    (Page::Available, "NOT INSTALLED"),
+    (Page::Settings, "SETTINGS"),
+];
+
+/// Where a synth stands, from its latest release and what is on the disk.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// No release with a build for this system.
+    NoRelease,
+    NotInstalled,
+    UpToDate(String),
+    /// A newer release than the one installed; `None` when the installed one is unknown.
+    Outdated(Option<String>),
+    /// Installed, but no release to compare it with.
+    InstalledOnly(Option<String>),
+}
+
+pub fn status(synth: &Synth, installed: &Installed) -> Status {
+    match (&synth.release, installed) {
+        (None, Installed::No) => Status::NoRelease,
+        (None, Installed::Version(v)) => Status::InstalledOnly(Some(v.clone())),
+        (None, Installed::Unknown) => Status::InstalledOnly(None),
+        (Some(_), Installed::No) => Status::NotInstalled,
+        (Some(_), Installed::Unknown) => Status::Outdated(None),
+        (Some(r), Installed::Version(v)) if version::is_newer(&r.tag, v) => {
+            Status::Outdated(Some(v.clone()))
+        }
+        (Some(_), Installed::Version(v)) => Status::UpToDate(v.clone()),
+    }
+}
+
+enum Shot {
+    Loading,
+    Ready(TextureHandle),
+    Failed,
+}
+
+enum Listing {
+    Loading,
+    Ready,
+    Failed(String),
+}
+
+enum Manager {
+    Checking,
+    UpToDate,
+    Available(Release),
+    Downloading(u64, u64),
+    Ready(String, PathBuf),
+    Failed(String),
+}
+
+pub struct App {
+    platform: Platform,
+    worker: Worker,
+    events: Receiver<Event>,
+    settings: Settings,
+    state: State,
+    synths: Vec<Synth>,
+    installed: HashMap<String, Installed>,
+    listing: Listing,
+    checked_at: Option<Instant>,
+    shots: HashMap<String, Shot>,
+    jobs: HashMap<String, Phase>,
+    errors: HashMap<String, String>,
+    manager: Manager,
+    page: Page,
+    started: Instant,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        style::setup(&cc.egui_ctx);
+        let (worker, events) = Worker::start(cc.egui_ctx.clone());
+        let platform = Platform::current();
+        let settings = state::load_settings();
+        // Show the last list straight away; the fresh one replaces it.
+        let synths: Vec<Synth> = std::fs::read(crate::worker::synths_cache_path())
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        let mut app = Self {
+            platform,
+            worker,
+            events,
+            state: state::load_state(),
+            synths,
+            installed: HashMap::new(),
+            listing: Listing::Loading,
+            checked_at: None,
+            shots: HashMap::new(),
+            jobs: HashMap::new(),
+            errors: HashMap::new(),
+            manager: Manager::Checking,
+            // For documentation screenshots: start on another tab.
+            page: match std::env::var("ZEROSIZE_MANAGER_PAGE").as_deref() {
+                Ok("installed") => Page::Installed,
+                Ok("updates") => Page::Updates,
+                Ok("available") => Page::Available,
+                Ok("settings") => Page::Settings,
+                _ => Page::All,
+            },
+            started: Instant::now(),
+            settings,
+        };
+        app.rescan();
+        app.load_shots();
+        app.refresh();
+        app.worker
+            .check_manager(platform, app.settings.auto_update_manager);
+        app
+    }
+
+    fn targets(&self) -> Targets {
+        self.settings.targets(self.platform)
+    }
+
+    fn refresh(&mut self) {
+        self.listing = Listing::Loading;
+        self.worker
+            .refresh(self.platform, self.settings.prereleases);
+    }
+
+    /// Looks at the disk again for every synth.
+    fn rescan(&mut self) {
+        let targets = self.targets();
+        self.installed = self
+            .synths
+            .iter()
+            .map(|s| {
+                let rec = self.state.installed.get(&s.repo);
+                (
+                    s.repo.clone(),
+                    state::detect(s, rec, self.platform.os, &targets),
+                )
+            })
+            .collect();
+    }
+
+    fn load_shots(&mut self) {
+        for s in &self.synths {
+            if let Some(url) = &s.screenshot_url
+                && !self.shots.contains_key(url)
+            {
+                self.shots.insert(url.clone(), Shot::Loading);
+                self.worker.screenshot(url.clone());
+            }
+        }
+    }
+
+    fn status_of(&self, s: &Synth) -> Status {
+        status(s, self.installed.get(&s.repo).unwrap_or(&Installed::No))
+    }
+
+    fn save_state(&mut self) {
+        if let Err(e) = state::save(&state::state_path(), &self.state) {
+            self.errors
+                .insert(String::new(), format!("cannot save the install list: {e}"));
+        }
+    }
+
+    fn save_settings(&mut self) {
+        let _ = state::save(&state::settings_path(), &self.settings);
+    }
+
+    fn handle(&mut self, ctx: &egui::Context, e: Event) {
+        match e {
+            Event::Synths(Ok(list)) => {
+                self.synths = list;
+                self.listing = Listing::Ready;
+                self.checked_at = Some(Instant::now());
+                self.rescan();
+                self.load_shots();
+            }
+            Event::Synths(Err(e)) => self.listing = Listing::Failed(e),
+            Event::Screenshot { url, image } => {
+                let shot = image.map_or(Shot::Failed, |img| {
+                    Shot::Ready(ctx.load_texture(&url, img, egui::TextureOptions::LINEAR))
+                });
+                self.shots.insert(url, shot);
+            }
+            Event::Progress { repo, phase } => {
+                self.errors.remove(&repo);
+                self.jobs.insert(repo, phase);
+            }
+            Event::Installed { repo, result } => {
+                self.jobs.remove(&repo);
+                match result {
+                    Ok(record) => {
+                        self.state.installed.insert(repo, record);
+                        self.save_state();
+                    }
+                    Err(e) => {
+                        self.errors.insert(repo, e);
+                    }
+                }
+                self.rescan();
+            }
+            Event::Removed { repo, result } => {
+                self.jobs.remove(&repo);
+                match result {
+                    Ok(()) => {
+                        self.state.installed.remove(&repo);
+                        self.save_state();
+                    }
+                    Err(e) => {
+                        self.errors.insert(repo, e);
+                    }
+                }
+                self.rescan();
+            }
+            Event::Manager(m) => {
+                self.manager = match m {
+                    ManagerEvent::UpToDate => Manager::UpToDate,
+                    ManagerEvent::Available(r) => Manager::Available(r),
+                    ManagerEvent::Downloading(d, t) => Manager::Downloading(d, t),
+                    ManagerEvent::Ready(v, p) => Manager::Ready(v, p),
+                    ManagerEvent::Failed(e) => Manager::Failed(e),
+                };
+            }
+        }
+    }
+
+    fn install(&mut self, repo: &str) {
+        let Some(s) = self.synths.iter().find(|s| s.repo == repo) else {
+            return;
+        };
+        let Some(release) = s.release.clone() else {
+            return;
+        };
+        if self.jobs.contains_key(repo) {
+            return;
+        }
+        self.worker.queue(Job::Install {
+            synth: s.clone(),
+            release,
+            prev: self.state.installed.get(repo).cloned(),
+            targets: self.targets(),
+        });
+    }
+
+    fn remove(&mut self, repo: &str) {
+        if self.jobs.contains_key(repo) {
+            return;
+        }
+        if let Some(record) = self.state.installed.get(repo).cloned() {
+            self.worker.queue(Job::Remove {
+                repo: repo.to_owned(),
+                record,
+            });
+        }
+    }
+
+    fn repos_where(&self, f: impl Fn(&Status) -> bool) -> Vec<String> {
+        self.synths
+            .iter()
+            .filter(|s| !self.jobs.contains_key(&s.repo) && f(&self.status_of(s)))
+            .map(|s| s.repo.clone())
+            .collect()
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    fn header(&mut self, cx: &mut Cx, w: f32) {
+        let y = HEADER / 2.0;
+        cx.text(
+            pos2(40.0, y),
+            Align2::LEFT_CENTER,
+            "ZEROSIZE",
+            15.0,
+            INK,
+            true,
+            5.0,
+        );
+
+        let count = |f: &dyn Fn(&Status) -> bool| {
+            self.synths.iter().filter(|s| f(&self.status_of(s))).count()
+        };
+        let total = self.synths.len();
+        let installed = count(&|s| {
+            matches!(
+                s,
+                Status::UpToDate(_) | Status::Outdated(_) | Status::InstalledOnly(_)
+            )
+        });
+        let updates = count(&|s| matches!(s, Status::Outdated(_)));
+        let mut x = 200.0;
+        for (label, n, hot) in [
+            ("SYNTHS", total, false),
+            ("INSTALLED", installed, false),
+            ("UPDATES", updates, updates > 0),
+        ] {
+            let r = cx.caption(pos2(x, y - 8.0), label, INK2);
+            let v = cx.text(
+                pos2(r.max.x + 12.0, y),
+                Align2::LEFT_CENTER,
+                &n.to_string(),
+                18.0,
+                if hot { ACCENT_TEXT } else { INK },
+                true,
+                1.0,
+            );
+            x = v.max.x + 40.0;
+        }
+
+        let (status, color) = match &self.listing {
+            Listing::Loading => ("CHECKING GITHUB".to_owned(), INK2),
+            Listing::Failed(e) if self.synths.is_empty() => (e.clone(), ACCENT_TEXT),
+            Listing::Failed(e) => (format!("{e} · SAVED LIST"), ACCENT_TEXT),
+            Listing::Ready => {
+                let mins = self.checked_at.map_or(0, |t| t.elapsed().as_secs() / 60);
+                let ago = if mins == 0 {
+                    "JUST NOW".to_owned()
+                } else {
+                    format!("{mins} MIN AGO")
+                };
+                (format!("CHECKED {ago}"), MUTED)
+            }
+        };
+
+        // Right to left: refresh, update all, install all, the manager's own update.
+        let top = y - style::BUTTON_H / 2.0;
+        let mut right = w - 40.0;
+        let mut place = |width: f32| {
+            right -= width;
+            let r = Rect::from_min_size(pos2(right, top), vec2(width, style::BUTTON_H));
+            right -= 12.0;
+            r
+        };
+        let busy = matches!(self.listing, Listing::Loading);
+        let label = match self.listing {
+            Listing::Loading => "CHECKING",
+            Listing::Failed(_) => "RETRY",
+            Listing::Ready => "REFRESH",
+        };
+        let failed = matches!(self.listing, Listing::Failed(_));
+        let r = place(cx.button_width("CHECKING"));
+        if cx.button(r, label, failed, !busy, "hdr-refresh") {
+            self.refresh();
+            self.rescan();
+        }
+        let outdated = self.repos_where(|s| matches!(s, Status::Outdated(_)));
+        let label = format!("UPDATE ALL {}", outdated.len());
+        let r = place(cx.button_width(&label));
+        if cx.button(r, &label, true, !outdated.is_empty(), "hdr-update-all") {
+            for repo in outdated {
+                self.install(&repo);
+            }
+        }
+        let missing = self.repos_where(|s| *s == Status::NotInstalled);
+        let label = format!("INSTALL ALL {}", missing.len());
+        let r = place(cx.button_width(&label));
+        if cx.button(r, &label, true, !missing.is_empty(), "hdr-install-all") {
+            for repo in missing {
+                self.install(&repo);
+            }
+        }
+        let capsule = match &self.manager {
+            Manager::Available(r) => Some(format!("MANAGER {}", version::display(&r.tag))),
+            Manager::Downloading(d, t) if *t > 0 => Some(format!("MANAGER {}%", d * 100 / t)),
+            Manager::Downloading(..) => Some("MANAGER UPDATING".into()),
+            Manager::Ready(v, _) => Some(format!("RESTART FOR {v}")),
+            _ => None,
+        };
+        if let Some(label) = capsule {
+            let r = place(cx.capsule_width(&label));
+            if cx.capsule(r, &label, true, "hdr-manager") {
+                match &self.manager {
+                    Manager::Available(r) => {
+                        self.worker.update_manager(r.clone());
+                        self.manager = Manager::Downloading(0, 0);
+                    }
+                    Manager::Ready(_, path) if selfupdate::restart(path).is_ok() => {
+                        cx.ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // The status line, where the buttons leave room for it.
+        if x + cx.text_width(&status, 12.0, true, 2.0) < right - 12.0 {
+            cx.text(
+                pos2(x, y),
+                Align2::LEFT_CENTER,
+                &status,
+                12.0,
+                color,
+                true,
+                2.0,
+            );
+        }
+    }
+
+    fn tabs(&mut self, cx: &mut Cx, w: f32, h: f32) {
+        cx.hline(MARGIN, w - MARGIN, h - MARGIN - TABS);
+        let step = (w - 96.0) / PAGES.len() as f32;
+        let updates = self
+            .synths
+            .iter()
+            .filter(|s| matches!(self.status_of(s), Status::Outdated(_)))
+            .count();
+        for (i, (page, name)) in PAGES.iter().enumerate() {
+            let c = pos2(48.0 + step * (i as f32 + 0.5), h - MARGIN - 36.0);
+            let on = *page == self.page;
+            let r = cx.text(
+                c,
+                Align2::CENTER_CENTER,
+                name,
+                15.0,
+                if on { INK } else { INK2 },
+                true,
+                3.5,
+            );
+            if on {
+                cx.painter()
+                    .circle_filled(pos2(c.x, h - MARGIN - 62.0), 4.0, style::ACCENT);
+            } else if *page == Page::Updates && updates > 0 {
+                cx.painter().circle_stroke(
+                    pos2(c.x, h - MARGIN - 62.0),
+                    4.0,
+                    st(1.0, style::ACCENT),
+                );
+            }
+            let hit = cx.ui.interact(
+                r.expand2(vec2(14.0, 18.0)),
+                egui::Id::new(("tab", i)),
+                Sense::click(),
+            );
+            if hit.hovered() {
+                cx.ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if hit.clicked() {
+                self.page = *page;
+            }
+        }
+    }
+
+    fn visible(&self) -> Vec<usize> {
+        (0..self.synths.len())
+            .filter(|&i| {
+                let st = self.status_of(&self.synths[i]);
+                match self.page {
+                    Page::All | Page::Settings => true,
+                    Page::Installed => matches!(
+                        st,
+                        Status::UpToDate(_) | Status::Outdated(_) | Status::InstalledOnly(_)
+                    ),
+                    Page::Updates => matches!(st, Status::Outdated(_)),
+                    Page::Available => matches!(st, Status::NotInstalled | Status::NoRelease),
+                }
+            })
+            .collect()
+    }
+
+    fn list(&mut self, ui: &mut egui::Ui, area: Rect) {
+        let rows = self.visible();
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        child.set_clip_rect(area);
+        if rows.is_empty() {
+            let cx = Cx { ui: &mut child };
+            let msg = match (&self.listing, self.page) {
+                (Listing::Loading, _) if self.synths.is_empty() => "LOOKING FOR SYNTHS",
+                (Listing::Failed(_), _) if self.synths.is_empty() => {
+                    "COULD NOT REACH GITHUB · TRY REFRESH"
+                }
+                (_, Page::Updates) => "EVERYTHING IS UP TO DATE",
+                (_, Page::Installed) => "NOTHING INSTALLED YET",
+                (_, Page::Available) => "EVERY SYNTH IS INSTALLED",
+                _ => "NO SYNTHS",
+            };
+            cx.text(
+                area.center(),
+                Align2::CENTER_CENTER,
+                msg,
+                13.0,
+                MUTED,
+                true,
+                3.0,
+            );
+            return;
+        }
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(&mut child, |ui| {
+                let width = ui.available_width();
+                for (k, &i) in rows.iter().enumerate() {
+                    let (rect, _) = ui.allocate_exact_size(vec2(width, CARD), Sense::hover());
+                    if ui.is_rect_visible(rect) {
+                        let mut cx = Cx { ui };
+                        if k > 0 {
+                            cx.hline(rect.min.x + 34.0, rect.max.x - 34.0, rect.min.y);
+                        }
+                        self.card(&mut cx, rect, i);
+                    }
+                }
+            });
+    }
+
+    fn card(&mut self, cx: &mut Cx, rect: Rect, i: usize) {
+        let synth = self.synths[i].clone();
+        let status = self.status_of(&synth);
+        let time = self.started.elapsed().as_secs_f64();
+
+        // The screenshot, fitted into its frame.
+        let frame = Rect::from_min_size(
+            pos2(rect.min.x + 34.0, rect.center().y - SHOT_H / 2.0),
+            vec2(SHOT_W, SHOT_H),
+        );
+        cx.painter()
+            .rect_filled(frame, CornerRadius::same(4), ink(0.04));
+        match synth
+            .screenshot_url
+            .as_ref()
+            .and_then(|u| self.shots.get(u))
+        {
+            Some(Shot::Ready(tex)) => {
+                let img = style::fit(tex.size_vec2(), frame);
+                cx.painter().image(
+                    tex.id(),
+                    img,
+                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                    egui::Color32::WHITE,
+                );
+            }
+            Some(Shot::Loading) => {
+                cx.text(
+                    frame.center(),
+                    Align2::CENTER_CENTER,
+                    "LOADING",
+                    12.0,
+                    MUTED,
+                    true,
+                    3.0,
+                );
+            }
+            _ => {
+                cx.text(
+                    frame.center(),
+                    Align2::CENTER_CENTER,
+                    "NO PICTURE",
+                    12.0,
+                    MUTED,
+                    true,
+                    3.0,
+                );
+            }
+        }
+        cx.painter().rect_stroke(
+            frame,
+            CornerRadius::same(4),
+            st(1.0, ink(0.18)),
+            StrokeKind::Inside,
+        );
+
+        // Name, status, description.
+        let x = frame.max.x + 40.0;
+        let right = rect.max.x - 40.0;
+        let top = frame.min.y - 6.0;
+        let name = cx.text(
+            pos2(x, top),
+            Align2::LEFT_TOP,
+            &synth.name,
+            34.0,
+            INK,
+            false,
+            0.0,
+        );
+
+        let latest = synth.release.as_ref().map(|r| version::display(&r.tag));
+        let (dot, line, color) = match &status {
+            Status::NoRelease => (
+                Dot::Empty,
+                format!("NO {} RELEASE YET", self.platform.label()),
+                MUTED,
+            ),
+            Status::NotInstalled => (
+                Dot::Empty,
+                format!("NOT INSTALLED · {}", latest.clone().unwrap_or_default()),
+                INK2,
+            ),
+            Status::UpToDate(v) => (
+                Dot::Ink,
+                format!("INSTALLED · {}", version::display(v)),
+                INK2,
+            ),
+            Status::InstalledOnly(v) => (
+                Dot::Ink,
+                format!(
+                    "INSTALLED · {}",
+                    v.as_deref()
+                        .map_or("VERSION UNKNOWN".into(), version::display)
+                ),
+                INK2,
+            ),
+            Status::Outdated(from) => (
+                Dot::Accent,
+                format!(
+                    "UPDATE · {} > {}",
+                    from.as_deref().map_or("UNKNOWN".into(), version::display),
+                    latest.clone().unwrap_or_default()
+                ),
+                ACCENT_TEXT,
+            ),
+        };
+        let sy = name.max.y + 14.0;
+        cx.dot(pos2(x + 4.0, sy + 13.0 * 0.5 + 1.0), dot);
+        let mut sr = cx.text(
+            pos2(x + 18.0, sy),
+            Align2::LEFT_TOP,
+            &line,
+            13.0,
+            color,
+            true,
+            3.0,
+        );
+        if synth.release.as_ref().is_some_and(|r| r.prerelease) {
+            sr = cx.text(
+                pos2(sr.max.x + 16.0, sy),
+                Align2::LEFT_TOP,
+                "PRE-RELEASE",
+                13.0,
+                MUTED,
+                true,
+                3.0,
+            );
+        }
+        let _ = sr;
+
+        let desc = cx.paragraph(
+            pos2(x, sy + 30.0),
+            &synth.description,
+            15.0,
+            INK2,
+            right - x,
+            3,
+        );
+
+        // The bottom row: progress or error on the left, actions on the right.
+        let by = frame.max.y - style::BUTTON_H / 2.0;
+        let mut bx = right;
+        let busy = self.jobs.get(&synth.repo).cloned();
+        let mut act = |cx: &mut Cx, label: &str, strong: bool, enabled: bool| {
+            let w = cx.button_width(label);
+            bx -= w;
+            let r = Rect::from_min_size(
+                pos2(bx, by - style::BUTTON_H / 2.0),
+                vec2(w, style::BUTTON_H),
+            );
+            bx -= 12.0;
+            cx.button(r, label, strong, enabled, (&synth.repo, label))
+        };
+        if act(cx, "GITHUB", false, true) {
+            let _ = open::that(&synth.html_url);
+        }
+        let idle = busy.is_none();
+        let managed = self.state.installed.contains_key(&synth.repo);
+        if managed && act(cx, "REMOVE", false, idle) {
+            self.remove(&synth.repo);
+        }
+        let main = match status {
+            Status::NotInstalled => Some("INSTALL"),
+            Status::Outdated(_) => Some("UPDATE"),
+            Status::UpToDate(_) => Some("REINSTALL"),
+            Status::NoRelease | Status::InstalledOnly(_) => None,
+        };
+        if let Some(label) = main {
+            let strong = label != "REINSTALL";
+            if act(cx, label, strong, idle) {
+                self.install(&synth.repo);
+            }
+        }
+
+        let left_end = bx - 24.0;
+        if let Some(phase) = busy {
+            let (label, f) = match phase {
+                Phase::Queued => ("WAITING".to_owned(), Some(0.0)),
+                Phase::Downloading { done, total } if total > 0 => (
+                    format!(
+                        "DOWNLOADING {:.1} / {:.1} MB",
+                        done as f64 / 1e6,
+                        total as f64 / 1e6
+                    ),
+                    Some(done as f32 / total as f32),
+                ),
+                Phase::Downloading { done, .. } => {
+                    (format!("DOWNLOADING {:.1} MB", done as f64 / 1e6), None)
+                }
+                Phase::Verifying => ("CHECKING".to_owned(), None),
+                Phase::Installing => ("INSTALLING".to_owned(), None),
+                Phase::Removing => ("REMOVING".to_owned(), None),
+            };
+            cx.text(
+                pos2(x, by - 10.0),
+                Align2::LEFT_BOTTOM,
+                &label,
+                12.0,
+                INK2,
+                true,
+                2.0,
+            );
+            cx.progress(x, left_end.max(x + 120.0), by + 6.0, f, time);
+            cx.ui.ctx().request_repaint();
+        } else if let Some(err) = self.errors.get(&synth.repo) {
+            cx.paragraph(
+                pos2(x, by - 18.0),
+                &format!("Failed: {err}"),
+                13.0,
+                ACCENT_TEXT,
+                (left_end - x).max(120.0),
+                2,
+            );
+        } else if let Some(r) = &synth.release {
+            let formats: Vec<&str> = self
+                .platform
+                .formats()
+                .iter()
+                .filter(|f| self.settings.formats.contains(f))
+                .map(|f| f.label())
+                .collect();
+            let size = if r.asset.size > 0 {
+                format!(" · {:.0} MB", r.asset.size as f64 / 1e6)
+            } else {
+                String::new()
+            };
+            let text = format!("{}{size}", formats.join("  "));
+            if desc.max.y < by - 20.0 {
+                cx.text(
+                    pos2(x, by),
+                    Align2::LEFT_CENTER,
+                    &text,
+                    12.0,
+                    MUTED,
+                    true,
+                    2.0,
+                );
+            }
+        }
+    }
+
+    fn settings_page(&mut self, ui: &mut egui::Ui, area: Rect) {
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        let mut cx = Cx { ui: &mut child };
+        let x = area.min.x + 34.0;
+        let vx = x + 260.0;
+        let mut y = area.min.y + 40.0;
+        let mut changed = false;
+
+        cx.caption(pos2(x, y), "PLUGIN FORMATS", INK2);
+        let mut cx_x = vx;
+        for &f in self.platform.formats() {
+            let on = self.settings.formats.contains(&f);
+            let w = cx.capsule_width(f.label()).max(96.0);
+            let r = Rect::from_min_size(
+                pos2(cx_x, y + 8.0 - style::BUTTON_H / 2.0),
+                vec2(w, style::BUTTON_H),
+            );
+            if cx.capsule(r, f.label(), on, ("fmt", f.ext())) {
+                if on && self.settings.formats.len() > 1 {
+                    self.settings.formats.remove(&f);
+                } else {
+                    self.settings.formats.insert(f);
+                }
+                changed = true;
+            }
+            cx_x += w + 12.0;
+        }
+        y += 60.0;
+
+        let targets = self.targets();
+        for &f in self.platform.formats() {
+            cx.caption(pos2(x, y), &format!("{} FOLDER", f.label()), INK2);
+            let dir = targets
+                .plugin_dirs
+                .get(&f)
+                .map_or_else(|| "NOT INSTALLED".to_owned(), |d| platform::shown(d));
+            cx.text(
+                pos2(vx, y - 2.0),
+                Align2::LEFT_TOP,
+                &dir,
+                15.0,
+                INK,
+                false,
+                0.0,
+            );
+            y += 40.0;
+        }
+        cx.caption(pos2(x, y), "EXTRA FILES", INK2);
+        cx.text(
+            pos2(vx, y - 2.0),
+            Align2::LEFT_TOP,
+            &platform::shown(&targets.data_root),
+            15.0,
+            INK,
+            false,
+            0.0,
+        );
+        y += 26.0;
+        cx.paragraph(
+            pos2(vx, y),
+            "Standalone apps and sound libraries go in a folder per synth here. Folders can be changed in settings.json, beside installed.json in the manager's config folder.",
+            13.0,
+            MUTED,
+            (area.max.x - 40.0 - vx).max(200.0),
+            3,
+        );
+        y += 76.0;
+        cx.hline(x, area.max.x - 34.0, y);
+        y += 36.0;
+
+        cx.caption(pos2(x, y), "RELEASES", INK2);
+        let r = Rect::from_min_size(
+            pos2(vx, y + 8.0 - style::BUTTON_H / 2.0),
+            vec2(200.0, style::BUTTON_H),
+        );
+        if cx.capsule(r, "PRE-RELEASES", self.settings.prereleases, "pre") {
+            self.settings.prereleases = !self.settings.prereleases;
+            changed = true;
+            self.refresh();
+        }
+        y += 60.0;
+        cx.caption(pos2(x, y), "MANAGER", INK2);
+        let r = Rect::from_min_size(
+            pos2(vx, y + 8.0 - style::BUTTON_H / 2.0),
+            vec2(200.0, style::BUTTON_H),
+        );
+        if cx.capsule(r, "AUTO-UPDATE", self.settings.auto_update_manager, "auto") {
+            self.settings.auto_update_manager = !self.settings.auto_update_manager;
+            changed = true;
+        }
+        let r = Rect::from_min_size(
+            pos2(vx + 212.0, y + 8.0 - style::BUTTON_H / 2.0),
+            vec2(200.0, style::BUTTON_H),
+        );
+        let checking = matches!(self.manager, Manager::Checking | Manager::Downloading(..));
+        if cx.button(r, "CHECK NOW", false, !checking, "check-manager") {
+            self.manager = Manager::Checking;
+            self.worker
+                .check_manager(self.platform, self.settings.auto_update_manager);
+        }
+        y += 44.0;
+        let (line, color) = match &self.manager {
+            Manager::Checking => ("CHECKING FOR A NEWER MANAGER".to_owned(), INK2),
+            Manager::UpToDate => (format!("{} IS THE LATEST", selfupdate::CURRENT), MUTED),
+            Manager::Available(r) => (
+                format!("{} AVAILABLE", version::display(&r.tag)),
+                ACCENT_TEXT,
+            ),
+            Manager::Downloading(..) => ("DOWNLOADING THE UPDATE".to_owned(), INK2),
+            Manager::Ready(v, _) => (format!("{v} INSTALLED · RESTART TO USE IT"), ACCENT_TEXT),
+            Manager::Failed(e) => (
+                format!("UPDATE CHECK FAILED · {}", e.to_uppercase()),
+                ACCENT_TEXT,
+            ),
+        };
+        cx.text(
+            pos2(vx, y),
+            Align2::LEFT_TOP,
+            &format!(
+                "VERSION {} · {} · {line}",
+                selfupdate::CURRENT,
+                self.platform.label()
+            ),
+            12.0,
+            color,
+            true,
+            2.0,
+        );
+        if let Some(e) = self.errors.get("") {
+            y += 30.0;
+            cx.text(
+                pos2(vx, y),
+                Align2::LEFT_TOP,
+                e,
+                13.0,
+                ACCENT_TEXT,
+                false,
+                0.0,
+            );
+        }
+
+        if changed {
+            self.save_settings();
+            self.rescan();
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        while let Ok(e) = self.events.try_recv() {
+            self.handle(ctx, e);
+        }
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(style::BG))
+            .show(ctx, |ui| {
+                let full = ui.max_rect();
+                let (w, h) = (full.width(), full.height());
+                {
+                    let mut cx = Cx { ui };
+                    // Bluebox's faceplate: a rounded outline below the header.
+                    let plate =
+                        Rect::from_min_max(pos2(MARGIN, HEADER), pos2(w - MARGIN, h - MARGIN));
+                    cx.painter().rect_stroke(
+                        plate,
+                        CornerRadius::same(6),
+                        st(1.0, ink(0.3)),
+                        StrokeKind::Inside,
+                    );
+                    self.header(&mut cx, w);
+                    self.tabs(&mut cx, w, h);
+                }
+                let area = Rect::from_min_max(
+                    pos2(MARGIN + 1.0, HEADER + 10.0),
+                    pos2(w - MARGIN - 1.0, h - MARGIN - TABS - 2.0),
+                );
+                if self.page == Page::Settings {
+                    self.settings_page(ui, area);
+                } else {
+                    self.list(ui, area);
+                }
+            });
+        // Keep "checked N min ago" current.
+        ctx.request_repaint_after(std::time::Duration::from_secs(30));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::Asset;
+    use crate::platform::Format;
+
+    fn synth(tag: Option<&str>) -> Synth {
+        Synth {
+            repo: "vxt".into(),
+            name: "VXT Emulator".into(),
+            description: String::new(),
+            screenshot_url: None,
+            plugins: vec!["VXT Emulator".into()],
+            html_url: String::new(),
+            release: tag.map(|t| Release {
+                tag: t.into(),
+                prerelease: false,
+                html_url: String::new(),
+                asset: Asset {
+                    name: "a.zip".into(),
+                    url: String::new(),
+                    size: 0,
+                },
+                checksums: None,
+            }),
+        }
+    }
+
+    #[test]
+    fn statuses() {
+        let v = |s: &str| Installed::Version(s.into());
+        assert_eq!(status(&synth(None), &Installed::No), Status::NoRelease);
+        assert_eq!(
+            status(&synth(Some("v0.2.4")), &Installed::No),
+            Status::NotInstalled
+        );
+        assert_eq!(
+            status(&synth(Some("v0.2.4")), &v("v0.2.4")),
+            Status::UpToDate("v0.2.4".into())
+        );
+        assert_eq!(
+            status(&synth(Some("v0.2.4")), &v("v0.2.0")),
+            Status::Outdated(Some("v0.2.0".into()))
+        );
+        assert_eq!(
+            status(&synth(Some("v0.2.4")), &Installed::Unknown),
+            Status::Outdated(None)
+        );
+        // A pre-release installed, then pre-releases turned off: not a downgrade.
+        assert_eq!(
+            status(&synth(Some("v0.1.1")), &v("v0.1.2")),
+            Status::UpToDate("v0.1.2".into())
+        );
+        assert_eq!(
+            status(&synth(None), &v("v1")),
+            Status::InstalledOnly(Some("v1".into()))
+        );
+    }
+
+    #[test]
+    fn every_format_is_named() {
+        for f in Format::ALL {
+            assert!(!f.label().is_empty());
+        }
+    }
+}

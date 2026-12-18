@@ -1,0 +1,117 @@
+# Lint and test on all three systems; on a `v*` tag, build the manager and attach it to
+# the GitHub release. The release archives' names are what the manager's self-update
+# looks for: zerosize-manager-<version>-<Linux|macOS|Windows>-<arch>.zip.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  LINUX_DEPS: >-
+    libxkbcommon-dev libxkbcommon-x11-0 libgl-dev libegl-dev libwayland-dev
+    libx11-xcb-dev libxcursor-dev libxrandr-dev libxi-dev
+
+jobs:
+  test:
+    name: test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-22.04 }
+          - { name: macos-arm64, os: macos-latest }
+          - { name: windows-x86_64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  release:
+    name: release (${{ matrix.name }})
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        include:
+          - { name: Linux-x86_64, os: ubuntu-22.04 }
+          - { name: macOS-arm64, os: macos-latest }
+          - { name: Windows-x86_64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - name: Package
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          dir="zerosize-manager-${version}-${{ matrix.name }}"
+          mkdir -p "dist/$dir"
+          cp README.md assets/fonts/OFL.txt "dist/$dir/"
+          case "${{ runner.os }}" in
+            macOS)
+              app="dist/$dir/Zerosize Manager.app"
+              mkdir -p "$app/Contents/MacOS"
+              cp target/release/zerosize-manager "$app/Contents/MacOS/"
+              sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+              codesign --force --deep --sign - "$app"
+              ;;
+            Windows) cp target/release/zerosize-manager.exe "dist/$dir/" ;;
+            *) cp target/release/zerosize-manager "dist/$dir/" ;;
+          esac
+          cd dist
+          if [ "${{ runner.os }}" = Windows ]; then
+            7z a "$dir.zip" "$dir" > /dev/null
+          else
+            zip -qry "$dir.zip" "$dir"
+          fi
+          sha256sum "$dir.zip" > "$dir.zip.sha256" 2>/dev/null || shasum -a 256 "$dir.zip" > "$dir.zip.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*.zip*
+
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat dist/*.sha256 | sed 's#  .*/#  #' > dist/SHA256SUMS.txt
+          rm dist/*.sha256
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "Zerosize Manager ${GITHUB_REF_NAME#v}" --generate-notes
