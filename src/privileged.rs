@@ -288,6 +288,7 @@ pub fn elevated(ops: &[Op]) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     fn write(p: &Path, s: &str) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, s).unwrap();
