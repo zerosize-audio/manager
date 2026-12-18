@@ -34,6 +34,11 @@ pub struct GhRelease {
     pub html_url: String,
     #[serde(default)]
     pub assets: Vec<GhAsset>,
+    /// The release notes, in Markdown.
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub published_at: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -242,11 +247,12 @@ pub fn synths(client: &Client, platform: Platform, prereleases: bool) -> Result<
             continue;
         }
         let branch = repo.map_or("main", |r| r.default_branch.as_str());
-        let release = match releases(client, &entry.repo) {
-            Ok(rs) => pick_release(&rs, platform, prereleases),
+        let rs = match releases(client, &entry.repo) {
+            Ok(rs) => rs,
             Err(e @ (Error::Network(_) | Error::RateLimited)) => return Err(e),
-            Err(_) => None,
+            Err(_) => Vec::new(),
         };
+        let release = pick_release(&rs, platform, prereleases);
         out.push(Synth {
             repo: entry.repo.clone(),
             name: entry.name.clone(),
@@ -265,6 +271,7 @@ pub fn synths(client: &Client, platform: Platform, prereleases: bool) -> Result<
                 |r| r.html_url.clone(),
             ),
             release,
+            changelog: crate::changelog::notes(&rs, prereleases),
         });
     }
     for repo in &repos {
@@ -273,10 +280,8 @@ pub fn synths(client: &Client, platform: Platform, prereleases: bool) -> Result<
         if known || repo.archived || repo.fork {
             continue;
         }
-        let Some(release) = releases(client, &repo.name)
-            .ok()
-            .and_then(|rs| pick_release(&rs, platform, prereleases))
-        else {
+        let rs = releases(client, &repo.name).unwrap_or_default();
+        let Some(release) = pick_release(&rs, platform, prereleases) else {
             continue;
         };
         let screenshot_url = client
@@ -291,6 +296,7 @@ pub fn synths(client: &Client, platform: Platform, prereleases: bool) -> Result<
             plugins: vec![repo.name.clone()],
             html_url: repo.html_url.clone(),
             release: Some(release),
+            changelog: crate::changelog::notes(&rs, prereleases),
         });
     }
     Ok(out)
@@ -382,6 +388,8 @@ mod tests {
             prerelease: pre,
             html_url: String::new(),
             assets: assets(names),
+            body: None,
+            published_at: None,
         };
         let rs = vec![
             rel(
@@ -407,6 +415,8 @@ mod tests {
             prerelease: false,
             html_url: String::new(),
             assets: assets(&[&format!("x-{tag}-Linux.zip")]),
+            body: None,
+            published_at: None,
         };
         // Newest first, as GitHub lists them: a fix for the 0.1 line after 0.2.0.
         let rs = vec![rel("v0.1.11"), rel("v0.2.0"), rel("v0.1.10")];

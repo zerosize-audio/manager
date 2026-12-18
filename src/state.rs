@@ -172,6 +172,7 @@ mod tests {
             plugins: vec!["digicore".into()],
             html_url: String::new(),
             release: None,
+            changelog: Vec::new(),
         }
     }
 

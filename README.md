@@ -10,6 +10,14 @@ installed, up to date or out of date. **INSTALL ALL** installs every synth you d
 yet; **UPDATE ALL** updates every outdated one. The tabs along the bottom filter the list,
 as in Bluebox, whose look the manager borrows (in black on white).
 
+**CHANGELOG** opens a synth's release notes below its card, newest version first. When
+the synth is out of date, the versions you don't have yet are marked **NEW** and the one
+you have is marked **INSTALLED**; older ones are dimmed. The notes are the GitHub release
+notes, so a release with an empty description shows none. Up to eight versions are shown;
+the rest are a click away on GitHub.
+
+![A changelog](docs/changelog.png)
+
 | | |
 |---|---|
 | ![Updates](docs/updates.png) **UPDATES**: what has a newer release | ![Settings](docs/settings.png) **SETTINGS**: formats, folders, pre-releases, self-update |
@@ -101,6 +109,7 @@ Releases are matched to your system by their archive names (`…-Linux.zip`,
 `…-macos-arm64.zip`, `…-windows-x86_64.zip`, `.zip` or `.tar.gz`). Pre-releases are left
 out unless you turn them on in SETTINGS. The latest version is the highest version number
 among the tags (`v0.2.0` beats a `v0.1.11` published after it), not the newest release.
+The same release list gives the changelog, so it costs no extra requests.
 
 GitHub allows 60 API requests an hour without signing in, about one refresh's worth per
 synth. If you hit the limit, the last list is shown; setting `GITHUB_TOKEN` (or

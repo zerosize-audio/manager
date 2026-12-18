@@ -52,6 +52,9 @@ pub struct Synth {
     pub html_url: String,
     /// The newest release with a download for this system, if any.
     pub release: Option<Release>,
+    /// Release notes, highest version first.
+    #[serde(default)]
+    pub changelog: Vec<crate::changelog::Note>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

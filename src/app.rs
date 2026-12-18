@@ -1,6 +1,6 @@
 //! The manager's one window: a header, the synth list and Bluebox-style tabs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
@@ -10,6 +10,7 @@ use eframe::egui::{
 };
 
 use crate::catalog::{Release, Synth};
+use crate::changelog::{Block, Note};
 use crate::install::Phase;
 use crate::platform::{self, Platform};
 use crate::selfupdate;
@@ -24,6 +25,8 @@ const MARGIN: f32 = 14.0;
 const CARD: f32 = 248.0;
 const SHOT_W: f32 = 352.0;
 const SHOT_H: f32 = 200.0;
+/// The most versions an open changelog shows; the rest are on GitHub.
+const NOTES_MAX: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -102,6 +105,8 @@ pub struct App {
     checked_at: Option<Instant>,
     shots: HashMap<String, Shot>,
     jobs: HashMap<String, Phase>,
+    /// Synths whose changelog is open.
+    expanded: HashSet<String>,
     errors: HashMap<String, String>,
     manager: Manager,
     page: Page,
@@ -130,6 +135,10 @@ impl App {
             checked_at: None,
             shots: HashMap::new(),
             jobs: HashMap::new(),
+            // For documentation screenshots: open these synths' changelogs.
+            expanded: std::env::var("ZEROSIZE_MANAGER_CHANGELOG")
+                .map(|v| v.split(',').map(str::to_owned).collect())
+                .unwrap_or_default(),
             errors: HashMap::new(),
             manager: Manager::Checking,
             // For documentation screenshots: start on another tab.
@@ -540,8 +549,139 @@ impl App {
                         }
                         self.card(&mut cx, rect, i);
                     }
+                    if self.expanded.contains(&self.synths[i].repo) {
+                        // Drawn below the card, then claimed, so the list knows its height.
+                        let top = rect.max.y;
+                        let x0 = rect.min.x + 34.0 + SHOT_W + 40.0;
+                        let x1 = rect.max.x - 40.0;
+                        let mut cx = Cx { ui };
+                        let bottom = self.changelog(&mut cx, i, x0, x1, top);
+                        ui.allocate_exact_size(vec2(width, bottom - top), Sense::hover());
+                    }
                 }
             });
+    }
+
+    /// The open changelog of synth `i`, from `top` between `x0` and `x1`; returns where it
+    /// ends. Versions newer than the installed one are marked; older ones are dimmed.
+    fn changelog(&self, cx: &mut Cx, i: usize, x0: f32, x1: f32, top: f32) -> f32 {
+        let synth = &self.synths[i];
+        let installed = match self.installed.get(&synth.repo) {
+            Some(Installed::Version(tag)) => Some(tag.as_str()),
+            _ => None,
+        };
+        let width = x1 - x0;
+        let mut y = top + 4.0;
+        for note in synth.changelog.iter().take(NOTES_MAX) {
+            let (newer, current) = match installed {
+                Some(t) => (
+                    version::is_newer(&note.tag, t),
+                    version::parse(&note.tag) == version::parse(t),
+                ),
+                None => (false, false),
+            };
+            let older = installed.is_some() && !newer && !current;
+            let (body, strong) = if older { (MUTED, MUTED) } else { (INK2, INK) };
+            let title = Self::note_title(note, newer, current);
+            let r = cx.caption(
+                pos2(x0, y),
+                &title,
+                if newer {
+                    ACCENT_TEXT
+                } else if older {
+                    MUTED
+                } else {
+                    INK
+                },
+            );
+            if newer {
+                cx.dot(pos2(x0 - 16.0, r.center().y + 1.0), Dot::Accent);
+            }
+            y = r.max.y + 12.0;
+            if note.blocks.is_empty() {
+                y =
+                    cx.paragraph(
+                        pos2(x0, y),
+                        "No notes for this release.",
+                        14.0,
+                        MUTED,
+                        width,
+                        1,
+                    )
+                    .max
+                    .y + 6.0;
+            }
+            for (k, b) in note.blocks.iter().enumerate() {
+                match b {
+                    Block::Heading(h) => {
+                        if k > 0 {
+                            y += 6.0;
+                        }
+                        let r = cx.text(
+                            pos2(x0, y),
+                            Align2::LEFT_TOP,
+                            &h.to_uppercase(),
+                            11.0,
+                            strong,
+                            true,
+                            2.5,
+                        );
+                        y = r.max.y + 8.0;
+                    }
+                    Block::Bullet(t) => {
+                        cx.painter()
+                            .circle_filled(pos2(x0 + 3.0, y + 9.5), 2.0, body);
+                        let r = cx.paragraph(
+                            pos2(x0 + 16.0, y),
+                            t,
+                            14.0,
+                            body,
+                            width - 16.0,
+                            usize::MAX,
+                        );
+                        y = r.max.y + 6.0;
+                    }
+                    Block::Text(t) => {
+                        let r = cx.paragraph(pos2(x0, y), t, 14.0, body, width, usize::MAX);
+                        y = r.max.y + 8.0;
+                    }
+                }
+            }
+            y += 20.0;
+        }
+        let more = synth.changelog.len().saturating_sub(NOTES_MAX);
+        if more > 0 {
+            let label = format!("+{more} OLDER ON GITHUB");
+            let r = cx.caption(pos2(x0, y), &label, MUTED);
+            let resp = cx
+                .ui
+                .interact(r, egui::Id::new((&synth.repo, "older")), Sense::click());
+            if resp.hovered() {
+                cx.ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if resp.clicked() {
+                let _ = open::that(format!("{}/releases", synth.html_url));
+            }
+            y = r.max.y + 20.0;
+        }
+        y + 12.0
+    }
+
+    fn note_title(note: &Note, newer: bool, current: bool) -> String {
+        let mut t = version::display(&note.tag);
+        if !note.date.is_empty() {
+            t.push_str(" · ");
+            t.push_str(&note.date);
+        }
+        if note.prerelease {
+            t.push_str(" · PRE-RELEASE");
+        }
+        if newer {
+            t.push_str(" · NEW");
+        } else if current {
+            t.push_str(" · INSTALLED");
+        }
+        t
     }
 
     fn card(&mut self, cx: &mut Cx, rect: Rect, i: usize) {
@@ -679,22 +819,36 @@ impl App {
         let by = frame.max.y - style::BUTTON_H / 2.0;
         let mut bx = right;
         let busy = self.jobs.get(&synth.repo).cloned();
-        let mut act = |cx: &mut Cx, label: &str, strong: bool, enabled: bool| {
-            let w = cx.button_width(label);
-            bx -= w;
+        let slot = |bx: &mut f32, w: f32| {
+            *bx -= w;
             let r = Rect::from_min_size(
-                pos2(bx, by - style::BUTTON_H / 2.0),
+                pos2(*bx, by - style::BUTTON_H / 2.0),
                 vec2(w, style::BUTTON_H),
             );
-            bx -= 12.0;
+            *bx -= 12.0;
+            r
+        };
+        let act = |cx: &mut Cx, bx: &mut f32, label: &str, strong: bool, enabled: bool| {
+            let r = slot(bx, cx.button_width(label));
             cx.button(r, label, strong, enabled, (&synth.repo, label))
         };
-        if act(cx, "GITHUB", false, true) {
+        if act(cx, &mut bx, "GITHUB", false, true) {
             let _ = open::that(&synth.html_url);
+        }
+        if !synth.changelog.is_empty() {
+            let open = self.expanded.contains(&synth.repo);
+            let r = slot(&mut bx, cx.capsule_width("CHANGELOG"));
+            if cx.capsule(r, "CHANGELOG", open, (&synth.repo, "CHANGELOG")) {
+                if open {
+                    self.expanded.remove(&synth.repo);
+                } else {
+                    self.expanded.insert(synth.repo.clone());
+                }
+            }
         }
         let idle = busy.is_none();
         let managed = self.state.installed.contains_key(&synth.repo);
-        if managed && act(cx, "REMOVE", false, idle) {
+        if managed && act(cx, &mut bx, "REMOVE", false, idle) {
             self.remove(&synth.repo);
         }
         let main = match status {
@@ -705,7 +859,7 @@ impl App {
         };
         if let Some(label) = main {
             let strong = label != "REINSTALL";
-            if act(cx, label, strong, idle) {
+            if act(cx, &mut bx, label, strong, idle) {
                 self.install(&synth.repo);
             }
         }
@@ -1013,6 +1167,7 @@ mod tests {
             screenshot_url: None,
             plugins: vec!["VXT Emulator".into()],
             html_url: String::new(),
+            changelog: Vec::new(),
             release: tag.map(|t| Release {
                 tag: t.into(),
                 prerelease: false,

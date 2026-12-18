@@ -5,6 +5,7 @@
 
 mod app;
 mod catalog;
+mod changelog;
 mod github;
 mod http;
 mod install;
