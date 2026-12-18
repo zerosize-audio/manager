@@ -137,10 +137,12 @@ On Linux, building needs the X11/Wayland development headers listed in
 ## Releasing
 
 Bump `version` in `Cargo.toml` (and `Cargo.lock`, which `cargo build` updates) and push
-to `main`. When the tests pass and that version has no release yet, CI builds the three
-systems, packages the macOS build as an ad-hoc signed `Zerosize Audio.app`, and
+to `main`. When the tests pass and that version has no release yet, CI builds Linux,
+Windows and both Macs (Apple silicon and Intel), packages the macOS build as an ad-hoc signed `Zerosize Audio.app`, and
 publishes the release, creating the `vX.Y.Z` tag, with `SHA256SUMS.txt`. Pushes to `main`
-without a version bump release nothing. Running managers pick up a new release at their
+without a version bump release nothing. On `main` the tests run on Linux and Windows only:
+GitHub's macOS runners are often busy, and every commit reaches `main` from a branch where
+macOS was already tested. Running managers pick up a new release at their
 next start.
 
 The macOS app is ad-hoc signed, not notarized, and the Windows `.exe` is unsigned, so

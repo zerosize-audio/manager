@@ -1,7 +1,8 @@
-# Lint and test on all three systems. On `main`, when the version in Cargo.toml has no
-# release yet, build the manager and publish it: the release creates the `v<version>` tag,
-# so releasing is just bumping the version on main. The archives' names are what the
-# manager's self-update looks for: zerosize-manager-<version>-<Linux|macOS|Windows>-<arch>.zip.
+# Lint and test on all three systems (Linux and Windows only on `main`). On `main`, when the
+# version in Cargo.toml has no release yet, build the manager and publish it: the release
+# creates the `v<version>` tag, so releasing is just bumping the version on main. The
+# archives' names are what the manager's self-update looks for:
+# zerosize-manager-<version>-<Linux|macOS|Windows>-<arch>.zip.
 name: CI
 
 on:
@@ -26,14 +27,13 @@ env:
 
 jobs:
   test:
-    name: test (${{ matrix.name }})
+    name: test (${{ matrix.os }})
     strategy:
       fail-fast: false
+      # On main, macOS is left out: GitHub's macOS runners are scarce, main only gets
+      # commits already tested on a branch, and the macOS release jobs build both Macs.
       matrix:
-        include:
-          - { name: linux-x86_64, os: ubuntu-22.04 }
-          - { name: macos-arm64, os: macos-latest }
-          - { name: windows-x86_64, os: windows-latest }
+        os: ${{ fromJSON(github.ref == 'refs/heads/main' && '["ubuntu-22.04", "windows-latest"]' || '["ubuntu-22.04", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
