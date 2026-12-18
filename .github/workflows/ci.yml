@@ -1,12 +1,12 @@
-# Lint and test on all three systems; on a `v*` tag, build the manager and attach it to
-# the GitHub release. The release archives' names are what the manager's self-update
-# looks for: zerosize-manager-<version>-<Linux|macOS|Windows>-<arch>.zip.
+# Lint and test on all three systems. On `main`, when the version in Cargo.toml has no
+# release yet, build the manager and publish it: the release creates the `v<version>` tag,
+# so releasing is just bumping the version on main. The archives' names are what the
+# manager's self-update looks for: zerosize-manager-<version>-<Linux|macOS|Windows>-<arch>.zip.
 name: CI
 
 on:
   push:
     branches: ['**']
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -47,10 +47,34 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
 
+  # Whether this commit should be released: on main, with a version not yet tagged.
+  plan:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" > /dev/null 2>&1; then
+            echo "v$version is already released"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "releasing v$version"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
     name: release (${{ matrix.name }})
-    needs: test
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
     permissions:
       contents: write
     strategy:
@@ -70,7 +94,7 @@ jobs:
       - run: cargo build --release --locked
       - name: Package
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${{ needs.plan.outputs.version }}"
           dir="zerosize-manager-${version}-${{ matrix.name }}"
           mkdir -p "dist/$dir"
           cp README.md assets/fonts/OFL.txt "dist/$dir/"
@@ -98,7 +122,7 @@ jobs:
           path: dist/*.zip*
 
   publish:
-    needs: release
+    needs: [plan, release]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -113,5 +137,6 @@ jobs:
         run: |
           cat dist/*.sha256 | sed 's#  .*/#  #' > dist/SHA256SUMS.txt
           rm dist/*.sha256
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
-            --title "Zerosize Manager ${GITHUB_REF_NAME#v}" --generate-notes
+          version="${{ needs.plan.outputs.version }}"
+          gh release create "v$version" dist/* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Zerosize Manager $version" --generate-notes

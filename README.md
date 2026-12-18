@@ -81,9 +81,12 @@ On Linux, building needs the X11/Wayland development headers listed in
 
 ## Releasing
 
-Bump `version` in `Cargo.toml`, then push a tag `vX.Y.Z`. CI builds the three systems,
-packages the macOS build as an ad-hoc signed `Zerosize Manager.app`, and publishes the
-release with `SHA256SUMS.txt`; running managers pick it up at their next start.
+Bump `version` in `Cargo.toml` (and `Cargo.lock`, which `cargo build` updates) and push
+to `main`. When the tests pass and that version has no release yet, CI builds the three
+systems, packages the macOS build as an ad-hoc signed `Zerosize Manager.app`, and
+publishes the release, creating the `vX.Y.Z` tag, with `SHA256SUMS.txt`. Pushes to `main`
+without a version bump release nothing. Running managers pick up a new release at their
+next start.
 
 The macOS app is not notarized. The first time, open it with right-click › Open, or clear
 the quarantine flag: `xattr -cr "Zerosize Manager.app"`.
