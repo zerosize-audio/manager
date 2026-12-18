@@ -324,24 +324,6 @@ impl App {
             )
         });
         let updates = count(&|s| matches!(s, Status::Outdated(_)));
-        let mut x = 200.0;
-        for (label, n, hot) in [
-            ("SYNTHS", total, false),
-            ("INSTALLED", installed, false),
-            ("UPDATES", updates, updates > 0),
-        ] {
-            let r = cx.caption(pos2(x, y - 8.0), label, INK2);
-            let v = cx.text(
-                pos2(r.max.x + 12.0, y),
-                Align2::LEFT_CENTER,
-                &n.to_string(),
-                18.0,
-                if hot { ACCENT_TEXT } else { INK },
-                true,
-                1.0,
-            );
-            x = v.max.x + 40.0;
-        }
 
         let (status, color) = match &self.listing {
             Listing::Loading => ("CHECKING GITHUB".to_owned(), INK2),
@@ -417,7 +399,33 @@ impl App {
                 }
             }
         }
-        // The status line, where the buttons leave room for it.
+        // The counters, then the status line, in what the buttons leave.
+        let mut x = 200.0;
+        for (label, n, hot) in [
+            ("SYNTHS", total, false),
+            ("INSTALLED", installed, false),
+            ("UPDATES", updates, updates > 0),
+        ] {
+            // Only the counters that fit left of the buttons.
+            let width = cx.text_width(label, 13.0, true, 3.0)
+                + 12.0
+                + cx.text_width(&n.to_string(), 18.0, true, 1.0);
+            if x + width > right - 24.0 {
+                break;
+            }
+            let r = cx.caption(pos2(x, y - 8.0), label, INK2);
+            let v = cx.text(
+                pos2(r.max.x + 12.0, y),
+                Align2::LEFT_CENTER,
+                &n.to_string(),
+                18.0,
+                if hot { ACCENT_TEXT } else { INK },
+                true,
+                1.0,
+            );
+            x = v.max.x + 40.0;
+        }
+        // The status line.
         if x + cx.text_width(&status, 12.0, true, 2.0) < right - 12.0 {
             cx.text(
                 pos2(x, y),
