@@ -1,4 +1,4 @@
-//! Zerosize Manager: lists the zerosize-audio synths, installs them and keeps them, and
+//! Zerosize Audio: lists the zerosize-audio synths, installs them and keeps them, and
 //! itself, up to date.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -19,7 +19,7 @@ mod worker;
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("Zerosize Manager")
+            .with_title("Zerosize Audio")
             .with_app_id("zerosize-manager")
             .with_inner_size([1200.0, 860.0])
             .with_min_inner_size([980.0, 640.0])
@@ -30,7 +30,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "Zerosize Manager",
+        "Zerosize Audio",
         options,
         Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
     )

@@ -100,7 +100,7 @@ jobs:
           cp README.md assets/fonts/OFL.txt "dist/$dir/"
           case "${{ runner.os }}" in
             macOS)
-              app="dist/$dir/Zerosize Manager.app"
+              app="dist/$dir/Zerosize Audio.app"
               mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
               cp assets/icon/icon.icns "$app/Contents/Resources/AppIcon.icns"
               cp target/release/zerosize-manager "$app/Contents/MacOS/"
@@ -140,4 +140,4 @@ jobs:
           rm dist/*.sha256
           version="${{ needs.plan.outputs.version }}"
           gh release create "v$version" dist/* --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Zerosize Manager $version" --generate-notes
+            --target "$GITHUB_SHA" --title "Zerosize Audio $version" --generate-notes

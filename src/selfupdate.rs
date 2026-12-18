@@ -2,7 +2,7 @@
 //!
 //! Release archives are named `zerosize-manager-<version>-<Linux|macOS|Windows>.zip` and
 //! hold the program (`zerosize-manager`, `zerosize-manager.exe`) or, on macOS, the app
-//! bundle `Zerosize Manager.app`.
+//! bundle `Zerosize Audio.app`.
 
 use std::path::{Path, PathBuf};
 
@@ -125,9 +125,9 @@ mod tests {
     fn knows_when_it_runs_from_an_app_bundle() {
         assert_eq!(
             app_bundle(Path::new(
-                "/Applications/Zerosize Manager.app/Contents/MacOS/zerosize-manager"
+                "/Applications/Zerosize Audio.app/Contents/MacOS/zerosize-manager"
             )),
-            Some(PathBuf::from("/Applications/Zerosize Manager.app"))
+            Some(PathBuf::from("/Applications/Zerosize Audio.app"))
         );
         assert_eq!(
             app_bundle(Path::new("/usr/local/bin/zerosize-manager")),

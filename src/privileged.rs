@@ -252,7 +252,7 @@ pub fn elevated(ops: &[Op]) -> Result<(), String> {
             "do shell script \"/bin/sh \" & quoted form of {} with prompt {} with administrator privileges",
             applescript_string(&script.to_string_lossy()),
             applescript_string(
-                "Zerosize Manager needs an administrator to install plugins for all users."
+                "Zerosize Audio needs an administrator to install plugins for all users."
             ),
         );
         Command::new("/usr/bin/osascript")

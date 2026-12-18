@@ -5,8 +5,8 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/icon/icon.ico");
-        res.set("ProductName", "Zerosize Manager");
-        res.set("FileDescription", "Zerosize Manager");
+        res.set("ProductName", "Zerosize Audio");
+        res.set("FileDescription", "Zerosize Audio");
         res.compile().expect("embed the Windows icon");
     }
 }

@@ -1,4 +1,4 @@
-# Zerosize Manager
+# Zerosize Audio
 
 Installs and updates the [zerosize-audio](https://github.com/zerosize-audio) synths on
 macOS, Windows and Linux, and keeps itself up to date.
@@ -97,13 +97,13 @@ On Linux, building needs the X11/Wayland development headers listed in
 
 Bump `version` in `Cargo.toml` (and `Cargo.lock`, which `cargo build` updates) and push
 to `main`. When the tests pass and that version has no release yet, CI builds the three
-systems, packages the macOS build as an ad-hoc signed `Zerosize Manager.app`, and
+systems, packages the macOS build as an ad-hoc signed `Zerosize Audio.app`, and
 publishes the release, creating the `vX.Y.Z` tag, with `SHA256SUMS.txt`. Pushes to `main`
 without a version bump release nothing. Running managers pick up a new release at their
 next start.
 
 The macOS app is not notarized. The first time, open it with right-click › Open, or clear
-its own quarantine flag: `xattr -cr "Zerosize Manager.app"`. Updates it installs itself
+its own quarantine flag: `xattr -cr "Zerosize Audio.app"`. Updates it installs itself
 need neither.
 
 ## Icon

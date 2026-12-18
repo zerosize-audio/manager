@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Zerosize Manager</string>
-  <key>CFBundleDisplayName</key><string>Zerosize Manager</string>
+  <key>CFBundleName</key><string>Zerosize Audio</string>
+  <key>CFBundleDisplayName</key><string>Zerosize Audio</string>
   <key>CFBundleIdentifier</key><string>audio.zerosize.manager</string>
   <key>CFBundleExecutable</key><string>zerosize-manager</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
