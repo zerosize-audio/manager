@@ -2,7 +2,7 @@
   "synths": [
     {
       "repo": "vxt",
-      "name": "VXT Emulator",
+      "name": "VXT",
       "description": "A Roland V-Synth XT that runs Roland's own OS. The SH-4 CPU and ESP effects chips are emulated closely enough for the original firmware to boot and make the sound. Bring the OS update ZIP from Roland's website.",
       "screenshot": "docs/media/hd-home.png",
       "plugins": ["VXT Emulator"]
