@@ -149,7 +149,7 @@ mod tests {
             parse("First public preview.\nMore to come."),
             [Block::Text("First public preview. More to come.".into())]
         );
-        assert!(parse("").is_empty());
+        assert_eq!(parse(""), Vec::<Block>::new());
     }
 
     #[test]
