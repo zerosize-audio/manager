@@ -14,11 +14,40 @@ as in Bluebox, whose look the manager borrows (in black on white).
 |---|---|
 | ![Updates](docs/updates.png) **UPDATES**: what has a newer release | ![Settings](docs/settings.png) **SETTINGS**: formats, folders, pre-releases, self-update |
 
+## Install
+
+Download the zip for your system from the
+[latest release](https://github.com/zerosize-audio/manager/releases/latest) and unpack it.
+After that, the app keeps itself up to date.
+
+The builds are not signed with a paid Apple or Microsoft certificate, so both systems warn
+the first time you open the app. This happens once: updates the app installs itself don't
+trigger it again.
+
+**macOS** (Apple silicon). Move `Zerosize Audio.app` to Applications and open it. macOS
+says it "cannot verify" the app and offers only *Done* or *Move to Trash*: choose *Done*.
+Then open **System Settings › Privacy & Security**, scroll to the message about
+Zerosize Audio, click **Open Anyway** and confirm with your password. (Right-click › Open
+no longer does this since macOS 15.) Or, in Terminal:
+
+```sh
+xattr -cr "/Applications/Zerosize Audio.app"
+```
+
+**Windows.** Run `zerosize-manager.exe`. If SmartScreen says "Windows protected your PC",
+click **More info › Run anyway**.
+
+**Linux.** Run `zerosize-manager`. If your file manager won't start it, make it executable
+with `chmod +x zerosize-manager`.
+
+The synth plugins the app installs open in your DAW without these warnings: on macOS it
+clears their quarantine flag for you.
+
 ## Where things go
 
 The manager downloads each synth's release archive for your system from GitHub, checks it
 against the release's `SHA256SUMS` when there is one, and copies its plugins to your
-per-user plugin folders, so it never needs administrator rights:
+per-user plugin folders, so by default it never needs administrator rights:
 
 | | VST3 | CLAP | AU |
 |---|---|---|---|
@@ -103,9 +132,8 @@ publishes the release, creating the `vX.Y.Z` tag, with `SHA256SUMS.txt`. Pushes 
 without a version bump release nothing. Running managers pick up a new release at their
 next start.
 
-The macOS app is not notarized. The first time, open it with right-click › Open, or clear
-its own quarantine flag: `xattr -cr "Zerosize Audio.app"`. Updates it installs itself
-need neither.
+The macOS app is ad-hoc signed, not notarized, and the Windows `.exe` is unsigned, so
+first launches show the warnings described under [Install](#install).
 
 ## Icon
 
