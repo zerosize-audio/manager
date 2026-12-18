@@ -70,7 +70,8 @@ picture in its README. Repositories in `exclude` are not.
 
 Releases are matched to your system by their archive names (`…-Linux.zip`,
 `…-macos-arm64.zip`, `…-windows-x86_64.zip`, `.zip` or `.tar.gz`). Pre-releases are left
-out unless you turn them on in SETTINGS.
+out unless you turn them on in SETTINGS. The latest version is the highest version number
+among the tags (`v0.2.0` beats a `v0.1.11` published after it), not the newest release.
 
 GitHub allows 60 API requests an hour without signing in, about one refresh's worth per
 synth. If you hit the limit, the last list is shown; setting `GITHUB_TOKEN` (or

@@ -62,7 +62,7 @@ pub fn org_repos(client: &Client) -> Result<Vec<Repo>, Error> {
 
 pub fn releases(client: &Client, repo: &str) -> Result<Vec<GhRelease>, Error> {
     client.json(&format!(
-        "https://api.github.com/repos/{ORG}/{repo}/releases?per_page=15"
+        "https://api.github.com/repos/{ORG}/{repo}/releases?per_page=30"
     ))
 }
 
@@ -132,29 +132,44 @@ pub fn select_asset(assets: &[GhAsset], platform: Platform) -> Option<&GhAsset> 
     best.map(|(_, a)| a)
 }
 
-/// The newest release (stable only, unless `prereleases`) with an archive for `platform`.
+/// The highest-versioned release (stable only, unless `prereleases`) with an archive for
+/// `platform`. Versions are read from the tags, so a fix published later for an older line
+/// (0.1.11 after 0.2.0) does not count as the latest. Tags that are not versions rank
+/// below those that are; among them, GitHub's order (newest first) decides.
 pub fn pick_release(
     releases: &[GhRelease],
     platform: Platform,
     prereleases: bool,
 ) -> Option<Release> {
-    releases
+    let mut best: Option<(Option<semver::Version>, Release)> = None;
+    for r in releases
         .iter()
         .filter(|r| !r.draft && (prereleases || !r.prerelease))
-        .find_map(|r| {
-            let asset = select_asset(&r.assets, platform)?;
-            let checksums = r.assets.iter().find(|a| {
-                let n = a.name.to_ascii_lowercase();
-                n.starts_with("sha256sums") || n == "checksums.txt"
-            });
-            Some(Release {
+    {
+        let Some(asset) = select_asset(&r.assets, platform) else {
+            continue;
+        };
+        let version = crate::version::parse(&r.tag_name);
+        // `None < Some(_)`; the first of equals (the newest) is kept.
+        if best.as_ref().is_some_and(|(v, _)| *v >= version) {
+            continue;
+        }
+        let checksums = r.assets.iter().find(|a| {
+            let n = a.name.to_ascii_lowercase();
+            n.starts_with("sha256sums") || n == "checksums.txt"
+        });
+        best = Some((
+            version,
+            Release {
                 tag: r.tag_name.clone(),
                 prerelease: r.prerelease,
                 html_url: r.html_url.clone(),
                 asset: asset.into(),
                 checksums: checksums.map(Into::into),
-            })
-        })
+            },
+        ));
+    }
+    best.map(|(_, r)| r)
 }
 
 /// The first picture in a README that is not a badge, as a URL.
@@ -382,6 +397,26 @@ mod tests {
         assert_eq!(pre.tag, "v0.1.2");
         assert_eq!(pre.checksums.unwrap().name, "SHA256SUMS.txt");
         assert!(pick_release(&rs, MAC, true).is_none());
+    }
+
+    #[test]
+    fn picks_the_highest_version_not_the_newest_release() {
+        let rel = |tag: &str| GhRelease {
+            tag_name: tag.into(),
+            draft: false,
+            prerelease: false,
+            html_url: String::new(),
+            assets: assets(&[&format!("x-{tag}-Linux.zip")]),
+        };
+        // Newest first, as GitHub lists them: a fix for the 0.1 line after 0.2.0.
+        let rs = vec![rel("v0.1.11"), rel("v0.2.0"), rel("v0.1.10")];
+        assert_eq!(pick_release(&rs, LINUX, false).unwrap().tag, "v0.2.0");
+        // Tags that are not versions lose to those that are...
+        let rs = vec![rel("nightly"), rel("v0.1.0")];
+        assert_eq!(pick_release(&rs, LINUX, false).unwrap().tag, "v0.1.0");
+        // ...and among themselves the newest wins.
+        let rs = vec![rel("build-b"), rel("build-a")];
+        assert_eq!(pick_release(&rs, LINUX, false).unwrap().tag, "build-b");
     }
 
     #[test]
