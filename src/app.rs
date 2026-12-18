@@ -541,26 +541,24 @@ impl App {
         let status = self.status_of(&synth);
         let time = self.started.elapsed().as_secs_f64();
 
-        // The screenshot, fitted into its frame.
+        // The screenshot on its own: no frame or backdrop, just the picture with softly
+        // rounded corners.
         let frame = Rect::from_min_size(
             pos2(rect.min.x + 34.0, rect.center().y - SHOT_H / 2.0),
             vec2(SHOT_W, SHOT_H),
         );
-        cx.painter()
-            .rect_filled(frame, CornerRadius::same(4), ink(0.04));
         match synth
             .screenshot_url
             .as_ref()
             .and_then(|u| self.shots.get(u))
         {
             Some(Shot::Ready(tex)) => {
-                let img = style::fit(tex.size_vec2(), frame);
-                cx.painter().image(
-                    tex.id(),
-                    img,
-                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    egui::Color32::WHITE,
-                );
+                // Every picture fills the same tile, cropped (from the top, where the
+                // synths keep their screens) rather than letterboxed.
+                egui::Image::from_texture((tex.id(), tex.size_vec2()))
+                    .uv(style::cover_uv(tex.size_vec2(), frame.size()))
+                    .corner_radius(CornerRadius::same(6))
+                    .paint_at(cx.ui, frame);
             }
             Some(Shot::Loading) => {
                 cx.text(
@@ -585,12 +583,6 @@ impl App {
                 );
             }
         }
-        cx.painter().rect_stroke(
-            frame,
-            CornerRadius::same(4),
-            st(1.0, ink(0.18)),
-            StrokeKind::Inside,
-        );
 
         // Name, status, description.
         let x = frame.max.x + 40.0;

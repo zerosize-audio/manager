@@ -318,10 +318,16 @@ pub enum Dot {
     Empty,
 }
 
-/// Fits `size` inside `bounds`, keeping its proportions, centred.
-pub fn fit(size: Vec2, bounds: Rect) -> Rect {
-    let s = (bounds.width() / size.x).min(bounds.height() / size.y);
-    Rect::from_center_size(bounds.center(), size * s)
+/// The part of a `size` picture that fills a `tile` without stretching: the full width
+/// and its top part when the picture is taller, the middle when it is wider.
+pub fn cover_uv(size: Vec2, tile: Vec2) -> Rect {
+    let (pa, ta) = (size.x / size.y, tile.x / tile.y);
+    if pa > ta {
+        let w = ta / pa;
+        Rect::from_min_max(pos2(0.5 - w / 2.0, 0.0), pos2(0.5 + w / 2.0, 1.0))
+    } else {
+        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, pa / ta))
+    }
 }
 
 #[cfg(test)]
@@ -336,12 +342,15 @@ mod tests {
     }
 
     #[test]
-    fn fit_keeps_proportions() {
-        let r = fit(
-            vec2(1600.0, 1200.0),
-            Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0)),
-        );
-        assert!((r.width() - 266.666).abs() < 0.01 && (r.height() - 200.0).abs() < 0.01);
-        assert!((r.center().x - 200.0).abs() < 0.01);
+    fn cover_crops_without_stretching() {
+        let tile = vec2(352.0, 200.0);
+        // A 4:3 picture keeps its full width and loses its bottom.
+        let uv = cover_uv(vec2(1600.0, 1200.0), tile);
+        assert_eq!(uv.min, pos2(0.0, 0.0));
+        assert!((uv.max.y - (4.0 / 3.0) / (352.0 / 200.0)).abs() < 1e-5);
+        // A panorama keeps its full height, centred.
+        let uv = cover_uv(vec2(3520.0, 1000.0), tile);
+        assert!((uv.width() - 0.5).abs() < 1e-5 && (uv.center().x - 0.5).abs() < 1e-5);
+        assert!((uv.height() - 1.0).abs() < 1e-5);
     }
 }
