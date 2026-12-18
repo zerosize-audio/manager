@@ -106,6 +106,12 @@ The macOS app is not notarized. The first time, open it with right-click › Ope
 its own quarantine flag: `xattr -cr "Zerosize Manager.app"`. Updates it installs itself
 need neither.
 
+## Icon
+
+[`packaging/icon/make_icon.py`](packaging/icon/make_icon.py) draws the icon (Pillow) and
+writes `assets/icon/`: the window icon, the Windows `.ico` built into the `.exe`, and the
+macOS `.icns` CI puts in the app bundle.
+
 ## Licence
 
 MIT OR Apache-2.0. The Geist fonts are under the SIL Open Font License

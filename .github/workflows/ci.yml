@@ -101,7 +101,8 @@ jobs:
           case "${{ runner.os }}" in
             macOS)
               app="dist/$dir/Zerosize Manager.app"
-              mkdir -p "$app/Contents/MacOS"
+              mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+              cp assets/icon/icon.icns "$app/Contents/Resources/AppIcon.icns"
               cp target/release/zerosize-manager "$app/Contents/MacOS/"
               sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
               codesign --force --deep --sign - "$app"

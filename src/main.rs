@@ -22,7 +22,11 @@ fn main() -> eframe::Result {
             .with_title("Zerosize Manager")
             .with_app_id("zerosize-manager")
             .with_inner_size([1200.0, 860.0])
-            .with_min_inner_size([980.0, 640.0]),
+            .with_min_inner_size([980.0, 640.0])
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon/icon-256.png"))
+                    .expect("the icon is a valid PNG"),
+            ),
         ..Default::default()
     };
     eframe::run_native(
