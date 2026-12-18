@@ -43,9 +43,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+          targets: ${{ runner.os == 'macOS' && 'x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      - name: Build for Intel Macs
+        if: runner.os == 'macOS'
+        run: cargo build --locked --target x86_64-apple-darwin
 
   # Whether this commit should be released: on main, with a version not yet tagged.
   plan:
@@ -82,6 +86,8 @@ jobs:
         include:
           - { name: Linux-x86_64, os: ubuntu-22.04 }
           - { name: macOS-arm64, os: macos-latest }
+          # Intel Macs: cross-built on the Apple Silicon runner.
+          - { name: macOS-x86_64, os: macos-latest, target: x86_64-apple-darwin }
           - { name: Windows-x86_64, os: windows-latest }
     runs-on: ${{ matrix.os }}
     steps:
@@ -90,8 +96,20 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked
+        with:
+          key: ${{ matrix.name }}
+      - name: Build
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            cargo build --release --locked --target "${{ matrix.target }}"
+            mkdir -p target/release
+            cp target/${{ matrix.target }}/release/zerosize-manager target/release/
+          else
+            cargo build --release --locked
+          fi
       - name: Package
         run: |
           version="${{ needs.plan.outputs.version }}"

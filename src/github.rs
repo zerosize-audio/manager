@@ -381,6 +381,32 @@ mod tests {
     }
 
     #[test]
+    fn each_mac_gets_its_own_manager_build() {
+        let manager = assets(&[
+            "zerosize-manager-0.1.7-Linux-x86_64.zip",
+            "zerosize-manager-0.1.7-macOS-arm64.zip",
+            "zerosize-manager-0.1.7-macOS-arm64.zip.sha256",
+            "zerosize-manager-0.1.7-macOS-x86_64.zip",
+            "zerosize-manager-0.1.7-Windows-x86_64.zip",
+        ]);
+        let intel_mac = Platform {
+            os: Os::MacOs,
+            arch: Arch::X86_64,
+        };
+        assert_eq!(
+            select_asset(&manager, MAC).unwrap().name,
+            "zerosize-manager-0.1.7-macOS-arm64.zip"
+        );
+        assert_eq!(
+            select_asset(&manager, intel_mac).unwrap().name,
+            "zerosize-manager-0.1.7-macOS-x86_64.zip"
+        );
+        // A universal synth build serves both.
+        let vxt = assets(&["VXT-Emulator-v0.2.4-macOS.zip"]);
+        assert!(select_asset(&vxt, intel_mac).is_some());
+    }
+
+    #[test]
     fn skips_prereleases_unless_asked_and_releases_without_a_build() {
         let rel = |tag: &str, pre: bool, names: &[&str]| GhRelease {
             tag_name: tag.into(),

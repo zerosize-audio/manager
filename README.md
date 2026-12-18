@@ -32,7 +32,7 @@ The builds are not signed with a paid Apple or Microsoft certificate, so both sy
 the first time you open the app. This happens once: updates the app installs itself don't
 trigger it again.
 
-**macOS** (Apple silicon). Move `Zerosize Audio.app` to Applications and open it. macOS
+**macOS**: `…-macOS-arm64.zip` for Apple silicon, `…-macOS-x86_64.zip` for Intel Macs. Move `Zerosize Audio.app` to Applications and open it. macOS
 says it "cannot verify" the app and offers only *Done* or *Move to Trash*: choose *Done*.
 Then open **System Settings › Privacy & Security**, scroll to the message about
 Zerosize Audio, click **Open Anyway** and confirm with your password. (Right-click › Open
@@ -107,7 +107,9 @@ picture in its README. Repositories in `exclude` are not.
 
 Releases are matched to your system by their archive names (`…-Linux.zip`,
 `…-macos-arm64.zip`, `…-windows-x86_64.zip`, `.zip` or `.tar.gz`). Pre-releases are left
-out unless you turn them on in SETTINGS. The latest version is the highest version number
+out unless you turn them on in SETTINGS. On an Intel Mac, a synth needs a universal or Intel
+macOS build (vxt and digicore have universal ones); one built only for Apple silicon, like
+ZS-16 today, shows no release there. The latest version is the highest version number
 among the tags (`v0.2.0` beats a `v0.1.11` published after it), not the newest release.
 The same release list gives the changelog, so it costs no extra requests.
 
