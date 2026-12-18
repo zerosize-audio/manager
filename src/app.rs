@@ -1018,7 +1018,7 @@ mod tests {
     #[test]
     fn every_format_is_named() {
         for f in Format::ALL {
-            assert!(!f.label().is_empty());
+            assert_ne!(f.label(), "");
         }
     }
 }
