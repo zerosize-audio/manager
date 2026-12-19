@@ -83,12 +83,15 @@ jobs:
       contents: write
     strategy:
       matrix:
+        # Each package is `<archive suffix>:<Rust target>`, the target empty for the
+        # runner's own. Both Macs build in one job, so a release waits for one macOS runner.
         include:
-          - { name: Linux-x86_64, os: ubuntu-22.04 }
-          - { name: macOS-arm64, os: macos-latest }
-          # Intel Macs: cross-built on the Apple Silicon runner.
-          - { name: macOS-x86_64, os: macos-latest, target: x86_64-apple-darwin }
-          - { name: Windows-x86_64, os: windows-latest }
+          - { name: Linux, os: ubuntu-22.04, packages: 'Linux-x86_64:' }
+          - name: macOS
+            os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            packages: macOS-arm64:aarch64-apple-darwin macOS-x86_64:x86_64-apple-darwin
+          - { name: Windows, os: windows-latest, packages: 'Windows-x86_64:' }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -97,44 +100,48 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.targets }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.name }}
-      - name: Build
-        run: |
-          if [ -n "${{ matrix.target }}" ]; then
-            cargo build --release --locked --target "${{ matrix.target }}"
-            mkdir -p target/release
-            cp target/${{ matrix.target }}/release/zerosize-manager target/release/
-          else
-            cargo build --release --locked
-          fi
-      - name: Package
+      - name: Build and package
         run: |
           version="${{ needs.plan.outputs.version }}"
-          dir="zerosize-manager-${version}-${{ matrix.name }}"
-          mkdir -p "dist/$dir"
-          cp README.md assets/fonts/OFL.txt "dist/$dir/"
-          case "${{ runner.os }}" in
-            macOS)
-              app="dist/$dir/Zerosize Audio.app"
-              mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-              cp assets/icon/icon.icns "$app/Contents/Resources/AppIcon.icns"
-              cp target/release/zerosize-manager "$app/Contents/MacOS/"
-              sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
-              codesign --force --deep --sign - "$app"
-              ;;
-            Windows) cp target/release/zerosize-manager.exe "dist/$dir/" ;;
-            *) cp target/release/zerosize-manager "dist/$dir/" ;;
-          esac
-          cd dist
-          if [ "${{ runner.os }}" = Windows ]; then
-            7z a "$dir.zip" "$dir" > /dev/null
-          else
-            zip -qry "$dir.zip" "$dir"
-          fi
-          sha256sum "$dir.zip" > "$dir.zip.sha256" 2>/dev/null || shasum -a 256 "$dir.zip" > "$dir.zip.sha256"
+          for package in ${{ matrix.packages }}; do
+            suffix="${package%%:*}"
+            target="${package#*:}"
+            if [ -n "$target" ]; then
+              cargo build --release --locked --target "$target"
+              bin="target/$target/release"
+            else
+              cargo build --release --locked
+              bin="target/release"
+            fi
+            dir="zerosize-manager-${version}-${suffix}"
+            mkdir -p "dist/$dir"
+            cp README.md assets/fonts/OFL.txt "dist/$dir/"
+            case "${{ runner.os }}" in
+              macOS)
+                app="dist/$dir/Zerosize Audio.app"
+                mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+                cp assets/icon/icon.icns "$app/Contents/Resources/AppIcon.icns"
+                cp "$bin/zerosize-manager" "$app/Contents/MacOS/"
+                sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+                codesign --force --deep --sign - "$app"
+                ;;
+              Windows) cp "$bin/zerosize-manager.exe" "dist/$dir/" ;;
+              *) cp "$bin/zerosize-manager" "dist/$dir/" ;;
+            esac
+            (
+              cd dist
+              if [ "${{ runner.os }}" = Windows ]; then
+                7z a "$dir.zip" "$dir" > /dev/null
+              else
+                zip -qry "$dir.zip" "$dir"
+              fi
+              sha256sum "$dir.zip" > "$dir.zip.sha256" 2>/dev/null || shasum -a 256 "$dir.zip" > "$dir.zip.sha256"
+            )
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
