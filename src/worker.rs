@@ -164,15 +164,14 @@ impl Worker {
         result
     }
 
-    pub fn refresh(&self, platform: Platform, prereleases: bool) {
+    pub fn refresh(&self, platform: Platform) {
         let w = self.clone();
         std::thread::spawn(move || {
-            let result =
-                crate::github::synths(&w.client, platform, prereleases).map_err(|e| match e {
-                    Error::Network(_) => "OFFLINE".to_owned(),
-                    Error::RateLimited => "GITHUB RATE LIMIT".to_owned(),
-                    e => e.to_string().to_uppercase(),
-                });
+            let result = crate::github::synths(&w.client, platform).map_err(|e| match e {
+                Error::Network(_) => "OFFLINE".to_owned(),
+                Error::RateLimited => "GITHUB RATE LIMIT".to_owned(),
+                e => e.to_string().to_uppercase(),
+            });
             if let Ok(list) = &result {
                 let _ = crate::state::save(&synths_cache_path(), list);
             }

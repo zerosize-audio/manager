@@ -33,7 +33,10 @@ pub struct State {
 pub struct Settings {
     /// Install for this user, or for everyone (with the system's permission prompt).
     pub scope: Scope,
+    /// Every synth follows its pre-releases.
     pub prereleases: bool,
+    /// Synths that follow their pre-releases, by repository.
+    pub prerelease_synths: BTreeSet<String>,
     pub auto_update_manager: bool,
     /// Formats to install; the others are skipped.
     pub formats: BTreeSet<Format>,
@@ -46,6 +49,7 @@ impl Default for Settings {
         Self {
             scope: Scope::User,
             prereleases: false,
+            prerelease_synths: BTreeSet::new(),
             auto_update_manager: true,
             formats: Format::ALL.into_iter().collect(),
             plugin_dirs: BTreeMap::new(),
@@ -172,6 +176,7 @@ mod tests {
             plugins: vec!["digicore".into()],
             html_url: String::new(),
             release: None,
+            pre_release: None,
             changelog: Vec::new(),
         }
     }

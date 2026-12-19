@@ -222,6 +222,18 @@ pub fn readme_image(md: &str, repo: &str, branch: &str) -> Option<String> {
 }
 
 /// A repository path as a raw file URL; full URLs pass through.
+/// The highest stable release, and the highest pre-release when it is newer than that.
+pub fn releases_for(rs: &[GhRelease], platform: Platform) -> (Option<Release>, Option<Release>) {
+    let stable = pick_release(rs, platform, false);
+    let pre = pick_release(rs, platform, true).filter(|p| {
+        p.prerelease
+            && stable
+                .as_ref()
+                .is_none_or(|s| crate::version::is_newer(&p.tag, &s.tag))
+    });
+    (stable, pre)
+}
+
 pub fn resolve_url(src: &str, repo: &str, branch: &str) -> String {
     if src.starts_with("http://") || src.starts_with("https://") {
         return src.to_owned();
@@ -232,7 +244,9 @@ pub fn resolve_url(src: &str, repo: &str, branch: &str) -> String {
 
 /// Everything the synth list shows: the catalog's synths, plus any other repository of
 /// the organisation that has a release for this system.
-pub fn synths(client: &Client, platform: Platform, prereleases: bool) -> Result<Vec<Synth>, Error> {
+/// Each synth carries both its stable release and any newer pre-release, with notes for
+/// both, so following a synth's pre-releases needs no new requests.
+pub fn synths(client: &Client, platform: Platform) -> Result<Vec<Synth>, Error> {
     let catalog = catalog(client);
     // Discovery is a bonus: without it the catalog's synths still list.
     let repos = match org_repos(client) {
@@ -252,7 +266,7 @@ pub fn synths(client: &Client, platform: Platform, prereleases: bool) -> Result<
             Err(e @ (Error::Network(_) | Error::RateLimited)) => return Err(e),
             Err(_) => Vec::new(),
         };
-        let release = pick_release(&rs, platform, prereleases);
+        let (release, pre_release) = releases_for(&rs, platform);
         out.push(Synth {
             repo: entry.repo.clone(),
             name: entry.name.clone(),
@@ -271,7 +285,8 @@ pub fn synths(client: &Client, platform: Platform, prereleases: bool) -> Result<
                 |r| r.html_url.clone(),
             ),
             release,
-            changelog: crate::changelog::notes(&rs, prereleases),
+            pre_release,
+            changelog: crate::changelog::notes(&rs, true),
         });
     }
     for repo in &repos {
@@ -281,9 +296,10 @@ pub fn synths(client: &Client, platform: Platform, prereleases: bool) -> Result<
             continue;
         }
         let rs = releases(client, &repo.name).unwrap_or_default();
-        let Some(release) = pick_release(&rs, platform, prereleases) else {
+        let (release, pre_release) = releases_for(&rs, platform);
+        if release.is_none() && pre_release.is_none() {
             continue;
-        };
+        }
         let screenshot_url = client
             .text(&resolve_url("README.md", &repo.name, &repo.default_branch))
             .ok()
@@ -295,8 +311,9 @@ pub fn synths(client: &Client, platform: Platform, prereleases: bool) -> Result<
             screenshot_url,
             plugins: vec![repo.name.clone()],
             html_url: repo.html_url.clone(),
-            release: Some(release),
-            changelog: crate::changelog::notes(&rs, prereleases),
+            release,
+            pre_release,
+            changelog: crate::changelog::notes(&rs, true),
         });
     }
     Ok(out)
@@ -378,6 +395,32 @@ mod tests {
         // "darwin" holds "win" but is not Windows.
         let darwin = assets(&["thing-1.0-darwin.zip"]);
         assert!(select_asset(&darwin, WIN).is_none());
+    }
+
+    #[test]
+    fn keeps_a_newer_pre_release_beside_the_stable_one() {
+        let rel = |tag: &str, pre: bool| GhRelease {
+            tag_name: tag.into(),
+            draft: false,
+            prerelease: pre,
+            html_url: String::new(),
+            assets: assets(&[&format!("x-{tag}-Linux.zip")]),
+            body: None,
+            published_at: None,
+        };
+        let tag = |r: Option<Release>| r.map(|r| r.tag);
+        // A beta ahead of the stable release: both.
+        let (s, p) = releases_for(&[rel("v0.3.0-beta.1", true), rel("v0.2.4", false)], LINUX);
+        assert_eq!(
+            (tag(s), tag(p)),
+            (Some("v0.2.4".into()), Some("v0.3.0-beta.1".into()))
+        );
+        // The beta was released as stable: no pre-release to offer.
+        let (s, p) = releases_for(&[rel("v0.3.0", false), rel("v0.3.0-beta.1", true)], LINUX);
+        assert_eq!((tag(s), tag(p)), (Some("v0.3.0".into()), None));
+        // Only pre-releases so far.
+        let (s, p) = releases_for(&[rel("v0.1.0-alpha", true)], LINUX);
+        assert_eq!((tag(s), tag(p)), (None, Some("v0.1.0-alpha".into())));
     }
 
     #[test]
@@ -488,7 +531,7 @@ mod live {
             os: Os::Linux,
             arch: Arch::X86_64,
         };
-        let list = synths(&client, platform, false).unwrap();
+        let list = synths(&client, platform).unwrap();
         for s in &list {
             eprintln!(
                 "{:10} {:?} {:?}",

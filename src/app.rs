@@ -72,6 +72,18 @@ pub fn status(synth: &Synth, installed: &Installed) -> Status {
     }
 }
 
+/// `s` with its pre-release as the latest release when it `follows` its pre-releases, and
+/// pre-release notes only then (or for the `installed` one).
+pub fn effective(s: &Synth, follows: bool, installed: Option<&str>) -> Synth {
+    let mut s = s.clone();
+    if follows && s.pre_release.is_some() {
+        s.release.clone_from(&s.pre_release);
+    }
+    s.changelog
+        .retain(|n| follows || !n.prerelease || installed == Some(n.tag.as_str()));
+    s
+}
+
 enum Shot {
     Loading,
     Ready(TextureHandle),
@@ -166,8 +178,7 @@ impl App {
 
     fn refresh(&mut self) {
         self.listing = Listing::Loading;
-        self.worker
-            .refresh(self.platform, self.settings.prereleases);
+        self.worker.refresh(self.platform);
     }
 
     /// Looks at the disk again for every synth.
@@ -198,7 +209,24 @@ impl App {
     }
 
     fn status_of(&self, s: &Synth) -> Status {
-        status(s, self.installed.get(&s.repo).unwrap_or(&Installed::No))
+        status(
+            &self.effective(s),
+            self.installed.get(&s.repo).unwrap_or(&Installed::No),
+        )
+    }
+
+    /// Whether `repo` is offered its pre-releases: all synths, or this one.
+    fn follows_prereleases(&self, repo: &str) -> bool {
+        self.settings.prereleases || self.settings.prerelease_synths.contains(repo)
+    }
+
+    /// The synth as this user sees it; see [`effective`].
+    fn effective(&self, s: &Synth) -> Synth {
+        let installed = match self.installed.get(&s.repo) {
+            Some(Installed::Version(tag)) => Some(tag.as_str()),
+            _ => None,
+        };
+        effective(s, self.follows_prereleases(&s.repo), installed)
     }
 
     fn save_state(&mut self) {
@@ -274,7 +302,7 @@ impl App {
         let Some(s) = self.synths.iter().find(|s| s.repo == repo) else {
             return;
         };
-        let Some(release) = s.release.clone() else {
+        let Some(release) = self.effective(s).release else {
             return;
         };
         if self.jobs.contains_key(repo) {
@@ -565,7 +593,7 @@ impl App {
     /// The open changelog of synth `i`, from `top` between `x0` and `x1`; returns where it
     /// ends. Versions newer than the installed one are marked; older ones are dimmed.
     fn changelog(&self, cx: &mut Cx, i: usize, x0: f32, x1: f32, top: f32) -> f32 {
-        let synth = &self.synths[i];
+        let synth = &self.effective(&self.synths[i]);
         let installed = match self.installed.get(&synth.repo) {
             Some(Installed::Version(tag)) => Some(tag.as_str()),
             _ => None,
@@ -686,7 +714,7 @@ impl App {
     }
 
     fn card(&mut self, cx: &mut Cx, rect: Rect, i: usize) {
-        let synth = self.synths[i].clone();
+        let synth = self.effective(&self.synths[i]);
         let status = self.status_of(&synth);
         let time = self.started.elapsed().as_secs_f64();
 
@@ -737,6 +765,15 @@ impl App {
         let x = frame.max.x + 40.0;
         let right = rect.max.x - 40.0;
         let top = frame.min.y - 6.0;
+        // Following this synth's pre-releases: offered only while it has one newer than
+        // its stable release (or follows them already), and not when all synths do.
+        let own_pre = self.settings.prerelease_synths.contains(&synth.repo);
+        let pre_w =
+            if !self.settings.prereleases && (self.synths[i].pre_release.is_some() || own_pre) {
+                cx.capsule_width("PRE-RELEASES")
+            } else {
+                0.0
+            };
         let name = cx.text_fit(
             pos2(x, top),
             Align2::LEFT_TOP,
@@ -745,8 +782,22 @@ impl App {
             INK,
             false,
             0.0,
-            right - x,
+            right - x - if pre_w > 0.0 { pre_w + 16.0 } else { 0.0 },
         );
+        if pre_w > 0.0 {
+            let r = Rect::from_center_size(
+                pos2(right - pre_w / 2.0, name.center().y),
+                vec2(pre_w, style::BUTTON_H),
+            );
+            if cx.capsule(r, "PRE-RELEASES", own_pre, (&synth.repo, "pre")) {
+                if own_pre {
+                    self.settings.prerelease_synths.remove(&synth.repo);
+                } else {
+                    self.settings.prerelease_synths.insert(synth.repo.clone());
+                }
+                self.save_settings();
+            }
+        }
 
         let latest = synth.release.as_ref().map(|r| version::display(&r.tag));
         let (dot, line, color) = match &status {
@@ -855,15 +906,22 @@ impl App {
         if managed && act(cx, &mut bx, "REMOVE", false, idle) {
             self.remove(&synth.repo);
         }
-        let main = match status {
-            Status::NotInstalled => Some("INSTALL"),
-            Status::Outdated(_) => Some("UPDATE"),
-            Status::UpToDate(_) => Some("REINSTALL"),
+        let main = match &status {
+            Status::NotInstalled => Some("INSTALL".to_owned()),
+            Status::Outdated(_) => Some("UPDATE".to_owned()),
+            // A newer pre-release installed, its pre-releases no longer followed: this
+            // installs the stable release, so say which.
+            Status::UpToDate(v) => match &synth.release {
+                Some(r) if version::is_newer(v, &r.tag) => {
+                    Some(format!("INSTALL {}", version::display(&r.tag)))
+                }
+                _ => Some("REINSTALL".to_owned()),
+            },
             Status::NoRelease | Status::InstalledOnly(_) => None,
         };
         if let Some(label) = main {
             let strong = label != "REINSTALL";
-            if act(cx, &mut bx, label, strong, idle) {
+            if act(cx, &mut bx, &label, strong, idle) {
                 self.install(&synth.repo);
             }
         }
@@ -1060,8 +1118,22 @@ impl App {
         if cx.capsule(r, "PRE-RELEASES", self.settings.prereleases, "pre") {
             self.settings.prereleases = !self.settings.prereleases;
             changed = true;
-            self.refresh();
         }
+        let note = if self.settings.prereleases {
+            "Every synth offers its pre-releases"
+        } else {
+            "Or per synth: PRE-RELEASES on its card, when it has one"
+        };
+        cx.text_fit(
+            pos2(r.max.x + 12.0, y + 8.0),
+            Align2::LEFT_CENTER,
+            note,
+            13.0,
+            MUTED,
+            false,
+            0.0,
+            area.max.x - 34.0 - r.max.x - 12.0,
+        );
         y += 60.0;
         cx.caption(pos2(x, y), "MANAGER", INK2);
         let r = Rect::from_min_size(
@@ -1186,6 +1258,7 @@ mod tests {
             plugins: vec!["VXT Emulator".into()],
             html_url: String::new(),
             changelog: Vec::new(),
+            pre_release: None,
             release: tag.map(|t| Release {
                 tag: t.into(),
                 prerelease: false,
@@ -1198,6 +1271,46 @@ mod tests {
                 checksums: None,
             }),
         }
+    }
+
+    #[test]
+    fn following_a_synths_pre_releases() {
+        use crate::changelog::Note;
+        let note = |tag: &str, prerelease: bool| Note {
+            tag: tag.into(),
+            date: String::new(),
+            prerelease,
+            blocks: Vec::new(),
+        };
+        let mut s = synth(Some("v0.2.4"));
+        s.pre_release = synth(Some("v0.3.0-beta.1")).release;
+        s.changelog = vec![
+            note("v0.3.0-beta.2", true),
+            note("v0.3.0-beta.1", true),
+            note("v0.2.4", false),
+        ];
+        let tags = |s: &Synth| {
+            s.changelog
+                .iter()
+                .map(|n| n.tag.clone())
+                .collect::<Vec<_>>()
+        };
+
+        let stable = effective(&s, false, None);
+        assert_eq!(stable.release.as_ref().unwrap().tag, "v0.2.4");
+        assert_eq!(tags(&stable), ["v0.2.4"]);
+
+        let follows = effective(&s, true, None);
+        assert_eq!(follows.release.as_ref().unwrap().tag, "v0.3.0-beta.1");
+        assert_eq!(tags(&follows).len(), 3);
+
+        // Not following, but a beta installed: its notes stay.
+        let installed = effective(&s, false, Some("v0.3.0-beta.1"));
+        assert_eq!(tags(&installed), ["v0.3.0-beta.1", "v0.2.4"]);
+
+        // Following, with no pre-release newer than the stable one.
+        s.pre_release = None;
+        assert_eq!(effective(&s, true, None).release.unwrap().tag, "v0.2.4");
     }
 
     #[test]

@@ -50,8 +50,12 @@ pub struct Synth {
     pub screenshot_url: Option<String>,
     pub plugins: Vec<String>,
     pub html_url: String,
-    /// The newest release with a download for this system, if any.
+    /// The highest stable release with a download for this system, if any.
     pub release: Option<Release>,
+    /// The highest pre-release with a download for this system, when it is newer than
+    /// `release`. Offered to those who follow the synth's pre-releases.
+    #[serde(default)]
+    pub pre_release: Option<Release>,
     /// Release notes, highest version first.
     #[serde(default)]
     pub changelog: Vec<crate::changelog::Note>,

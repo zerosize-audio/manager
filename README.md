@@ -107,8 +107,13 @@ picture in its README. Repositories in `exclude` are not.
 
 Releases are matched to your system by their archive names (`…-Linux.zip`,
 `…-macos-arm64.zip`, `…-windows-x86_64.zip`, `.zip` or `.tar.gz`). Pre-releases are left
-out unless you turn them on in SETTINGS. On an Intel Mac, a synth needs a universal or Intel
-macOS build (vxt and digicore have universal ones); one built only for Apple silicon, like
+out unless you ask for them: **PRE-RELEASES** in SETTINGS for every synth, or the
+**PRE-RELEASES** button on a synth's card for that synth alone. The button shows while the
+synth has a pre-release newer than its latest stable release; turned on, the card offers
+that pre-release and its notes join the changelog. Turned off again with a pre-release
+installed, the card offers to install the stable release instead.
+
+On an Intel Mac, a synth needs a universal or Intel macOS build (vxt and digicore have universal ones); one built only for Apple silicon, like
 ZS-16 today, shows no release there. The latest version is the highest version number
 among the tags (`v0.2.0` beats a `v0.1.11` published after it), not the newest release.
 The same release list gives the changelog, so it costs no extra requests.
