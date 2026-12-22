@@ -100,9 +100,14 @@ Plugins found in the usual folders that the manager did not install count as
 ## Which synths are listed
 
 [`catalog.json`](catalog.json) names the synths, with their descriptions, screenshots and
-plugin names. A synth that needs an OS or firmware you bring yourself has an `os` entry: a
-section of its README (`"os": "get-the-os"`) or a full URL. Its card then has a
-**GET THE OS** button that opens it. The manager reads it from this repository's `main` branch, so a synth can be
+plugin names.
+
+A synth that needs an OS or firmware you bring yourself gets a **GET THE OS** button on its
+card, opening the section of its README that explains it. The manager finds that section
+by itself: the first heading that names the OS, firmware or a ROM together with getting it
+(*Get the OS*, *Getting the OS files*, *Download the firmware*). An `os` entry in the
+catalog overrides it: a README section (`"os": "get-the-os"`), a full URL, or `""` for no
+button. The manager reads it from this repository's `main` branch, so a synth can be
 added or reworded without a new manager release. Any other repository of the organisation
 with a release for your system is listed too, with its GitHub description and the first
 picture in its README. Repositories in `exclude` are not.

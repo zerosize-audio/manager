@@ -35,8 +35,9 @@ pub struct CatalogEntry {
     /// The plugins' bundle names without extension, used to notice copies installed by hand.
     #[serde(default)]
     pub plugins: Vec<String>,
-    /// Where to get the OS or firmware the synth runs, for synths that need one: a
-    /// section of its README (`get-the-os`, `#get-the-os`) or a full URL.
+    /// Where to get the OS or firmware the synth runs: a section of its README
+    /// (`get-the-os`) or a full URL; empty for none. Without it, the README is searched
+    /// for a heading on getting the OS or firmware.
     #[serde(default)]
     pub os: Option<String>,
 }

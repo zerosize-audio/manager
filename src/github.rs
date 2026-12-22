@@ -177,6 +177,63 @@ pub fn pick_release(
     best.map(|(_, r)| r)
 }
 
+/// The README section that says how to get the OS or firmware a synth runs, as the
+/// anchor GitHub gives its heading: the first heading that names the OS, firmware or a
+/// ROM together with getting it ("Get the OS", "Getting the OS files", "Download the
+/// firmware"). Headings in code blocks don't count.
+pub fn readme_os_section(md: &str) -> Option<String> {
+    const WHAT: [&str; 5] = ["os", "firmware", "rom", "roms", "operating"];
+    const GET: [&str; 8] = [
+        "get",
+        "getting",
+        "obtain",
+        "obtaining",
+        "download",
+        "downloading",
+        "find",
+        "where",
+    ];
+    let mut fenced = false;
+    for line in md.lines() {
+        let t = line.trim_start();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced || !t.starts_with('#') {
+            continue;
+        }
+        let heading = t.trim_start_matches('#');
+        if !heading.starts_with(' ') {
+            continue;
+        }
+        let heading = heading.trim().trim_end_matches('#').trim();
+        let words: Vec<String> = heading
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_lowercase)
+            .collect();
+        let has = |set: &[&str]| words.iter().any(|w| set.contains(&w.as_str()));
+        if has(&WHAT) && has(&GET) {
+            return Some(heading_anchor(heading));
+        }
+    }
+    None
+}
+
+/// The anchor GitHub gives a heading: lower case, punctuation dropped, spaces as hyphens.
+pub fn heading_anchor(heading: &str) -> String {
+    heading
+        .to_lowercase()
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            c if c.is_alphanumeric() || c == '-' || c == '_' => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The first picture in a README that is not a badge, as a URL.
 pub fn readme_image(md: &str, repo: &str, branch: &str) -> Option<String> {
     let mut found = Vec::new();
@@ -276,6 +333,16 @@ pub fn synths(client: &Client, platform: Platform) -> Result<Vec<Synth>, Error> 
             Err(_) => Vec::new(),
         };
         let (release, pre_release) = releases_for(&rs, platform);
+        // The catalog's own link wins (an empty one means none); otherwise the README
+        // is read for a section on getting the OS. Raw files cost no API requests.
+        let os = match entry.os.as_deref() {
+            Some("") => None,
+            Some(o) => Some(o.to_owned()),
+            None => client
+                .text(&resolve_url("README.md", &entry.repo, branch))
+                .ok()
+                .and_then(|md| readme_os_section(&md)),
+        };
         let html_url = repo.map_or_else(
             || format!("https://github.com/{ORG}/{}", entry.repo),
             |r| r.html_url.clone(),
@@ -294,7 +361,7 @@ pub fn synths(client: &Client, platform: Platform) -> Result<Vec<Synth>, Error> 
                 .map(|s| resolve_url(s, &entry.repo, branch)),
             plugins: entry.plugins.clone(),
             html_url: html_url.clone(),
-            os_url: entry.os.as_deref().map(|o| os_url(o, &html_url)),
+            os_url: os.map(|o| os_url(&o, &html_url)),
             release,
             pre_release,
             changelog: crate::changelog::notes(&rs, true),
@@ -311,18 +378,21 @@ pub fn synths(client: &Client, platform: Platform) -> Result<Vec<Synth>, Error> 
         if release.is_none() && pre_release.is_none() {
             continue;
         }
-        let screenshot_url = client
+        let readme = client
             .text(&resolve_url("README.md", &repo.name, &repo.default_branch))
-            .ok()
-            .and_then(|md| readme_image(&md, &repo.name, &repo.default_branch));
+            .ok();
+        let screenshot_url = readme
+            .as_deref()
+            .and_then(|md| readme_image(md, &repo.name, &repo.default_branch));
+        let os = readme.as_deref().and_then(readme_os_section);
         out.push(Synth {
             repo: repo.name.clone(),
             name: repo.name.clone(),
             description: repo.description.clone().unwrap_or_default(),
             screenshot_url,
             plugins: vec![repo.name.clone()],
+            os_url: os.map(|o| os_url(&o, &repo.html_url)),
             html_url: repo.html_url.clone(),
-            os_url: None,
             release,
             pre_release,
             changelog: crate::changelog::notes(&rs, true),
@@ -410,6 +480,35 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_os_section_in_a_readme() {
+        // The synths' own README headings.
+        let vxt = "# VXT Emulator\n## Download\n### By hand\n## Get the OS\n## Two faces\n";
+        assert_eq!(readme_os_section(vxt).as_deref(), Some("get-the-os"));
+        let bluebox =
+            "# Bluebox\n## Install\n## Getting the OS files\n### Loading them into Bluebox\n";
+        assert_eq!(
+            readme_os_section(bluebox).as_deref(),
+            Some("getting-the-os-files")
+        );
+        let digicore = "# digicore\n## Download\n## Get the hardware\n## What it does\n";
+        assert_eq!(readme_os_section(digicore), None);
+        let zs16 = "# ZS-16\n## Install\n### Where it finds its assets\n## Building from source\n";
+        assert_eq!(readme_os_section(zs16), None);
+        // Other wordings, punctuation, and headings in code.
+        assert_eq!(
+            readme_os_section("## Download the firmware (v1.2)\n").as_deref(),
+            Some("download-the-firmware-v12")
+        );
+        assert_eq!(
+            readme_os_section("```\n# get the os\n```\n## Usage\n"),
+            None
+        );
+        assert_eq!(readme_os_section("#Get the OS\n"), None);
+        // "macOS" and "iOS" are not the OS.
+        assert_eq!(readme_os_section("## Getting it on macOS\n"), None);
+    }
+
+    #[test]
     fn os_links_go_to_the_readme_section() {
         let page = "https://github.com/zerosize-audio/vxt";
         assert_eq!(os_url("get-the-os", page), format!("{page}#get-the-os"));
@@ -418,12 +517,6 @@ mod tests {
             os_url("https://example.com/os", page),
             "https://example.com/os"
         );
-        // The shipped catalog's sections.
-        let c = crate::catalog::embedded();
-        let os = |repo: &str| c.synths.iter().find(|e| e.repo == repo).unwrap().os.clone();
-        assert_eq!(os("vxt").as_deref(), Some("get-the-os"));
-        assert_eq!(os("bluebox").as_deref(), Some("getting-the-os-files"));
-        assert_eq!(os("zs-16"), None);
     }
 
     #[test]
