@@ -35,6 +35,10 @@ pub struct CatalogEntry {
     /// The plugins' bundle names without extension, used to notice copies installed by hand.
     #[serde(default)]
     pub plugins: Vec<String>,
+    /// Where to get the OS or firmware the synth runs, for synths that need one: a
+    /// section of its README (`get-the-os`, `#get-the-os`) or a full URL.
+    #[serde(default)]
+    pub os: Option<String>,
 }
 
 pub fn embedded() -> CatalogFile {
@@ -50,6 +54,9 @@ pub struct Synth {
     pub screenshot_url: Option<String>,
     pub plugins: Vec<String>,
     pub html_url: String,
+    /// The page that explains how to get the synth's OS, when it needs one.
+    #[serde(default)]
+    pub os_url: Option<String>,
     /// The highest stable release with a download for this system, if any.
     pub release: Option<Release>,
     /// The highest pre-release with a download for this system, when it is newer than

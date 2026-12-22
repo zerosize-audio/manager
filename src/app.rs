@@ -765,8 +765,9 @@ impl App {
         let x = frame.max.x + 40.0;
         let right = rect.max.x - 40.0;
         let top = frame.min.y - 6.0;
-        // Following this synth's pre-releases: offered only while it has one newer than
-        // its stable release (or follows them already), and not when all synths do.
+        // The name row's right end: GET THE OS for synths that need one, and the
+        // switch for following this synth's pre-releases, offered only while it has one
+        // newer than its stable release (or follows them already), and not when all do.
         let own_pre = self.settings.prerelease_synths.contains(&synth.repo);
         let pre_w =
             if !self.settings.prereleases && (self.synths[i].pre_release.is_some() || own_pre) {
@@ -774,6 +775,16 @@ impl App {
             } else {
                 0.0
             };
+        let os_w = if synth.os_url.is_some() {
+            cx.button_width("GET THE OS")
+        } else {
+            0.0
+        };
+        let tools: f32 = [pre_w, os_w]
+            .iter()
+            .filter(|w| **w > 0.0)
+            .map(|w| w + 12.0)
+            .sum();
         let name = cx.text_fit(
             pos2(x, top),
             Align2::LEFT_TOP,
@@ -782,13 +793,15 @@ impl App {
             INK,
             false,
             0.0,
-            right - x - if pre_w > 0.0 { pre_w + 16.0 } else { 0.0 },
+            right - x - if tools > 0.0 { tools + 4.0 } else { 0.0 },
         );
+        let mut tx = right;
         if pre_w > 0.0 {
             let r = Rect::from_center_size(
-                pos2(right - pre_w / 2.0, name.center().y),
+                pos2(tx - pre_w / 2.0, name.center().y),
                 vec2(pre_w, style::BUTTON_H),
             );
+            tx -= pre_w + 12.0;
             if cx.capsule(r, "PRE-RELEASES", own_pre, (&synth.repo, "pre")) {
                 if own_pre {
                     self.settings.prerelease_synths.remove(&synth.repo);
@@ -796,6 +809,15 @@ impl App {
                     self.settings.prerelease_synths.insert(synth.repo.clone());
                 }
                 self.save_settings();
+            }
+        }
+        if let Some(url) = &synth.os_url {
+            let r = Rect::from_center_size(
+                pos2(tx - os_w / 2.0, name.center().y),
+                vec2(os_w, style::BUTTON_H),
+            );
+            if cx.button(r, "GET THE OS", false, true, (&synth.repo, "os")) {
+                let _ = open::that(url);
             }
         }
 
@@ -1257,6 +1279,7 @@ mod tests {
             screenshot_url: None,
             plugins: vec!["VXT Emulator".into()],
             html_url: String::new(),
+            os_url: None,
             changelog: Vec::new(),
             pre_release: None,
             release: tag.map(|t| Release {

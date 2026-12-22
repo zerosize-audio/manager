@@ -5,14 +5,16 @@
       "name": "VXT",
       "description": "A Roland V-Synth XT that runs Roland's own OS. The SH-4 CPU and ESP effects chips are emulated closely enough for the original firmware to boot and make the sound. Bring the OS update ZIP from Roland's website.",
       "screenshot": "docs/media/hd-home.png",
-      "plugins": ["VXT Emulator"]
+      "plugins": ["VXT Emulator"],
+      "os": "get-the-os"
     },
     {
       "repo": "bluebox",
       "name": "Bluebox",
       "description": "The DSI Evolver desktop synthesizer, emulated at the hardware level: the PIC18 and ADSP-2191 run the instrument's unmodified firmware, and the analog voices are modelled at component level. Thru-zero FM and twelve filter models on top.",
       "screenshot": "docs/screenshots/home.png",
-      "plugins": ["Bluebox"]
+      "plugins": ["Bluebox"],
+      "os": "getting-the-os-files"
     },
     {
       "repo": "zs-16",

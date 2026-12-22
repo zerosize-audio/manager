@@ -234,6 +234,15 @@ pub fn releases_for(rs: &[GhRelease], platform: Platform) -> (Option<Release>, O
     (stable, pre)
 }
 
+/// The page for a catalog entry's `os`: a full URL as it is, otherwise a section of the
+/// README on the repository's page.
+pub fn os_url(os: &str, html_url: &str) -> String {
+    if os.starts_with("http://") || os.starts_with("https://") {
+        return os.to_owned();
+    }
+    format!("{html_url}#{}", os.trim_start_matches('#'))
+}
+
 pub fn resolve_url(src: &str, repo: &str, branch: &str) -> String {
     if src.starts_with("http://") || src.starts_with("https://") {
         return src.to_owned();
@@ -267,6 +276,10 @@ pub fn synths(client: &Client, platform: Platform) -> Result<Vec<Synth>, Error> 
             Err(_) => Vec::new(),
         };
         let (release, pre_release) = releases_for(&rs, platform);
+        let html_url = repo.map_or_else(
+            || format!("https://github.com/{ORG}/{}", entry.repo),
+            |r| r.html_url.clone(),
+        );
         out.push(Synth {
             repo: entry.repo.clone(),
             name: entry.name.clone(),
@@ -280,10 +293,8 @@ pub fn synths(client: &Client, platform: Platform) -> Result<Vec<Synth>, Error> 
                 .as_deref()
                 .map(|s| resolve_url(s, &entry.repo, branch)),
             plugins: entry.plugins.clone(),
-            html_url: repo.map_or_else(
-                || format!("https://github.com/{ORG}/{}", entry.repo),
-                |r| r.html_url.clone(),
-            ),
+            html_url: html_url.clone(),
+            os_url: entry.os.as_deref().map(|o| os_url(o, &html_url)),
             release,
             pre_release,
             changelog: crate::changelog::notes(&rs, true),
@@ -311,6 +322,7 @@ pub fn synths(client: &Client, platform: Platform) -> Result<Vec<Synth>, Error> 
             screenshot_url,
             plugins: vec![repo.name.clone()],
             html_url: repo.html_url.clone(),
+            os_url: None,
             release,
             pre_release,
             changelog: crate::changelog::notes(&rs, true),
@@ -395,6 +407,23 @@ mod tests {
         // "darwin" holds "win" but is not Windows.
         let darwin = assets(&["thing-1.0-darwin.zip"]);
         assert!(select_asset(&darwin, WIN).is_none());
+    }
+
+    #[test]
+    fn os_links_go_to_the_readme_section() {
+        let page = "https://github.com/zerosize-audio/vxt";
+        assert_eq!(os_url("get-the-os", page), format!("{page}#get-the-os"));
+        assert_eq!(os_url("#get-the-os", page), format!("{page}#get-the-os"));
+        assert_eq!(
+            os_url("https://example.com/os", page),
+            "https://example.com/os"
+        );
+        // The shipped catalog's sections.
+        let c = crate::catalog::embedded();
+        let os = |repo: &str| c.synths.iter().find(|e| e.repo == repo).unwrap().os.clone();
+        assert_eq!(os("vxt").as_deref(), Some("get-the-os"));
+        assert_eq!(os("bluebox").as_deref(), Some("getting-the-os-files"));
+        assert_eq!(os("zs-16"), None);
     }
 
     #[test]

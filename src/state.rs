@@ -175,6 +175,7 @@ mod tests {
             screenshot_url: None,
             plugins: vec!["digicore".into()],
             html_url: String::new(),
+            os_url: None,
             release: None,
             pre_release: None,
             changelog: Vec::new(),
