@@ -159,6 +159,11 @@ first launches show the warnings described under [Install](#install).
 writes `assets/icon/`: the window icon, the Windows `.ico` built into the `.exe`, and the
 macOS `.icns` CI puts in the app bundle.
 
+[`packaging/social/make_social.py`](packaging/social/make_social.py) draws the social card,
+[`docs/social.png`](docs/social.png) (1280 × 640), from the icon and `docs/synths.png`. It is
+shown when the repository is linked once uploaded under **Settings › General › Social
+preview**.
+
 ## Licence
 
 MIT OR Apache-2.0. The Geist fonts are under the SIL Open Font License
