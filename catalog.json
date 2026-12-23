@@ -27,6 +27,13 @@
       "description": "A lo-fi break mangler based on the Pikocore firmware by Zack Scholl. Drum loops play through 8-bit, 24 kHz sample memory and get chopped, repeated, reversed, stretched and gated in time with your song.",
       "screenshot": "docs/media/play.png",
       "plugins": ["digicore"]
+    },
+    {
+      "repo": "sunbox",
+      "name": "Sunbox",
+      "description": "A JoMoX SunSyn that runs JoMoX's own OS. The PIC17C44 and TMS320C25 processors are emulated, so the original OS boots and plays the voices, and the analog VCOs, filter and VCA are modelled. Bring the OS update from JoMoX's website.",
+      "screenshot": "docs/media/home.png",
+      "plugins": ["sunbox"]
     }
   ],
   "exclude": ["manager", ".github"]
