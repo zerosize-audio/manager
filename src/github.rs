@@ -151,30 +151,43 @@ pub fn pick_release(
         .iter()
         .filter(|r| !r.draft && (prereleases || !r.prerelease))
     {
-        let Some(asset) = select_asset(&r.assets, platform) else {
-            continue;
-        };
         let version = crate::version::parse(&r.tag_name);
         // `None < Some(_)`; the first of equals (the newest) is kept.
         if best.as_ref().is_some_and(|(v, _)| *v >= version) {
             continue;
         }
-        let checksums = r.assets.iter().find(|a| {
-            let n = a.name.to_ascii_lowercase();
-            n.starts_with("sha256sums") || n == "checksums.txt"
-        });
-        best = Some((
-            version,
-            Release {
-                tag: r.tag_name.clone(),
-                prerelease: r.prerelease,
-                html_url: r.html_url.clone(),
-                asset: asset.into(),
-                checksums: checksums.map(Into::into),
-            },
-        ));
+        if let Some(release) = installable(r, platform) {
+            best = Some((version, release));
+        }
     }
     best.map(|(_, r)| r)
+}
+
+/// `r` as a release the manager can install here: `None` without a download for
+/// `platform`.
+fn installable(r: &GhRelease, platform: Platform) -> Option<Release> {
+    let asset = select_asset(&r.assets, platform)?;
+    let checksums = r.assets.iter().find(|a| {
+        let n = a.name.to_ascii_lowercase();
+        n.starts_with("sha256sums") || n == "checksums.txt"
+    });
+    Some(Release {
+        tag: r.tag_name.clone(),
+        prerelease: r.prerelease,
+        html_url: r.html_url.clone(),
+        asset: asset.into(),
+        checksums: checksums.map(Into::into),
+    })
+}
+
+/// Every release, pre-releases included, that has a download for `platform`, highest
+/// version first: what can be installed in place of the latest.
+pub fn versions(releases: &[GhRelease], platform: Platform) -> Vec<Release> {
+    let mut rs: Vec<&GhRelease> = releases.iter().filter(|r| !r.draft).collect();
+    rs.sort_by_key(|r| std::cmp::Reverse(crate::version::parse(&r.tag_name)));
+    rs.into_iter()
+        .filter_map(|r| installable(r, platform))
+        .collect()
 }
 
 /// The README section that says how to get the OS or firmware a synth runs, as the
@@ -365,6 +378,7 @@ pub fn synths(client: &Client, platform: Platform) -> Result<Vec<Synth>, Error> 
             release,
             pre_release,
             changelog: crate::changelog::notes(&rs, true),
+            versions: versions(&rs, platform),
         });
     }
     for repo in &repos {
@@ -396,6 +410,7 @@ pub fn synths(client: &Client, platform: Platform) -> Result<Vec<Synth>, Error> 
             release,
             pre_release,
             changelog: crate::changelog::notes(&rs, true),
+            versions: versions(&rs, platform),
         });
     }
     Ok(out)
@@ -543,6 +558,29 @@ mod tests {
         // Only pre-releases so far.
         let (s, p) = releases_for(&[rel("v0.1.0-alpha", true)], LINUX);
         assert_eq!((tag(s), tag(p)), (None, Some("v0.1.0-alpha".into())));
+    }
+
+    #[test]
+    fn lists_every_installable_version_highest_first() {
+        let rel = |tag: &str, pre: bool, draft: bool, asset: &str| GhRelease {
+            tag_name: tag.into(),
+            draft,
+            prerelease: pre,
+            html_url: String::new(),
+            assets: assets(&[asset]),
+            body: None,
+            published_at: None,
+        };
+        let rs = [
+            rel("v0.1.0", false, false, "x-0.1.0-Linux.zip"),
+            rel("v0.3.0-beta.1", true, false, "x-0.3.0-beta.1-Linux.zip"),
+            rel("v0.2.0", false, false, "x-0.2.0-Windows.zip"),
+            rel("v0.4.0", false, true, "x-0.4.0-Linux.zip"),
+            rel("v0.2.4", false, false, "x-0.2.4-Linux.zip"),
+        ];
+        let tags: Vec<String> = versions(&rs, LINUX).into_iter().map(|r| r.tag).collect();
+        // The draft and the release without a Linux download are left out.
+        assert_eq!(tags, ["v0.3.0-beta.1", "v0.2.4", "v0.1.0"]);
     }
 
     #[test]

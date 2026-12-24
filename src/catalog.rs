@@ -67,6 +67,10 @@ pub struct Synth {
     /// Release notes, highest version first.
     #[serde(default)]
     pub changelog: Vec<crate::changelog::Note>,
+    /// Every version with a download for this system, highest first, pre-releases
+    /// included: what the changelog offers to install.
+    #[serde(default)]
+    pub versions: Vec<Release>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

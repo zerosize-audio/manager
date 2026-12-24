@@ -119,6 +119,8 @@ pub struct App {
     jobs: HashMap<String, Phase>,
     /// Synths whose changelog is open.
     expanded: HashSet<String>,
+    /// Synths whose open changelog shows every version, not only the latest few.
+    all_versions: HashSet<String>,
     errors: HashMap<String, String>,
     manager: Manager,
     page: Page,
@@ -151,6 +153,7 @@ impl App {
             expanded: std::env::var("ZEROSIZE_MANAGER_CHANGELOG")
                 .map(|v| v.split(',').map(str::to_owned).collect())
                 .unwrap_or_default(),
+            all_versions: HashSet::new(),
             errors: HashMap::new(),
             manager: Manager::Checking,
             // For documentation screenshots: start on another tab.
@@ -302,7 +305,15 @@ impl App {
         let Some(s) = self.synths.iter().find(|s| s.repo == repo) else {
             return;
         };
-        let Some(release) = self.effective(s).release else {
+        if let Some(release) = self.effective(s).release {
+            self.install_release(repo, release);
+        }
+    }
+
+    /// Installs `release` of `repo`, whichever version it is: an older one replaces a
+    /// newer one as an update would.
+    fn install_release(&mut self, repo: &str, release: Release) {
+        let Some(s) = self.synths.iter().find(|s| s.repo == repo) else {
             return;
         };
         if self.jobs.contains_key(repo) {
@@ -592,15 +603,19 @@ impl App {
 
     /// The open changelog of synth `i`, from `top` between `x0` and `x1`; returns where it
     /// ends. Versions newer than the installed one are marked; older ones are dimmed.
-    fn changelog(&self, cx: &mut Cx, i: usize, x0: f32, x1: f32, top: f32) -> f32 {
+    fn changelog(&mut self, cx: &mut Cx, i: usize, x0: f32, x1: f32, top: f32) -> f32 {
         let synth = &self.effective(&self.synths[i]);
         let installed = match self.installed.get(&synth.repo) {
             Some(Installed::Version(tag)) => Some(tag.as_str()),
             _ => None,
         };
         let width = x1 - x0;
+        let idle = !self.jobs.contains_key(&synth.repo);
+        let all = self.all_versions.contains(&synth.repo);
+        let shown = if all { usize::MAX } else { NOTES_MAX };
+        let mut pick = None;
         let mut y = top + 4.0;
-        for note in synth.changelog.iter().take(NOTES_MAX) {
+        for note in synth.changelog.iter().take(shown) {
             let (newer, current) = match installed {
                 Some(t) => (
                     version::is_newer(&note.tag, t),
@@ -626,6 +641,19 @@ impl App {
                 cx.dot(pos2(x0 - 16.0, r.center().y + 1.0), Dot::Accent);
             }
             y = r.max.y + 12.0;
+            // Any version with a download for this system can be installed from here,
+            // older ones included; the one installed already says so in its title.
+            if !current && let Some(release) = synth.versions.iter().find(|v| v.tag == note.tag) {
+                let w = cx.button_width("INSTALL");
+                let b = Rect::from_center_size(
+                    pos2(x1 - w / 2.0, r.center().y),
+                    vec2(w, style::BUTTON_H),
+                );
+                if cx.button(b, "INSTALL", newer, idle, (&synth.repo, &note.tag)) {
+                    pick = Some(release.clone());
+                }
+                y = y.max(b.max.y + 8.0);
+            }
             if note.blocks.is_empty() {
                 y =
                     cx.paragraph(
@@ -680,18 +708,31 @@ impl App {
         }
         let more = synth.changelog.len().saturating_sub(NOTES_MAX);
         if more > 0 {
-            let label = format!("+{more} OLDER ON GITHUB");
-            let r = cx.caption(pos2(x0, y), &label, MUTED);
-            let resp = cx
-                .ui
-                .interact(r, egui::Id::new((&synth.repo, "older")), Sense::click());
+            let label = if all {
+                "SHOW FEWER".to_owned()
+            } else {
+                format!("SHOW {more} OLDER")
+            };
+            let r = cx.caption(pos2(x0, y), &label, INK2);
+            let resp = cx.ui.interact(
+                r.expand(6.0),
+                egui::Id::new((&synth.repo, "older")),
+                Sense::click(),
+            );
             if resp.hovered() {
                 cx.ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
             if resp.clicked() {
-                let _ = open::that(format!("{}/releases", synth.html_url));
+                if all {
+                    self.all_versions.remove(&synth.repo);
+                } else {
+                    self.all_versions.insert(synth.repo.clone());
+                }
             }
             y = r.max.y + 20.0;
+        }
+        if let Some(release) = pick {
+            self.install_release(&synth.repo, release);
         }
         y + 12.0
     }
@@ -1281,6 +1322,7 @@ mod tests {
             html_url: String::new(),
             os_url: None,
             changelog: Vec::new(),
+            versions: Vec::new(),
             pre_release: None,
             release: tag.map(|t| Release {
                 tag: t.into(),

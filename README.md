@@ -13,8 +13,12 @@ as in Bluebox, whose look the manager borrows (in black on white).
 **CHANGELOG** opens a synth's release notes below its card, newest version first. When
 the synth is out of date, the versions you don't have yet are marked **NEW** and the one
 you have is marked **INSTALLED**; older ones are dimmed. The notes are the GitHub release
-notes, so a release with an empty description shows none. Up to eight versions are shown;
-the rest are a click away on GitHub.
+notes, so a release with an empty description shows none. The latest eight versions are
+shown; **SHOW OLDER** lists the rest.
+
+Every version with a download for your system has its own **INSTALL** button, so you can go
+back to an older one. It replaces the installed version just as an update would, and the card
+then offers **UPDATE** to the latest again.
 
 ![A changelog](docs/changelog.png)
 

@@ -179,6 +179,7 @@ mod tests {
             release: None,
             pre_release: None,
             changelog: Vec::new(),
+            versions: Vec::new(),
         }
     }
 
