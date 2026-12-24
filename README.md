@@ -22,6 +22,21 @@ the rest are a click away on GitHub.
 |---|---|
 | ![Updates](docs/updates.png) **UPDATES**: what has a newer release | ![Settings](docs/settings.png) **SETTINGS**: formats, folders, pre-releases, self-update |
 
+## The synths
+
+Every synth the organisation shares, as of December 2026. The manager lists each one that has a release for your system.
+
+| | |
+|---|---|
+| <a href="https://github.com/zerosize-audio/vxt"><img src="https://raw.githubusercontent.com/zerosize-audio/vxt/HEAD/docs/media/hd-home.png" width="360" alt="VXT"></a> | **[VXT](https://github.com/zerosize-audio/vxt)**<br>A Roland V-Synth XT that runs Roland's own OS. The SH-4 CPU and ESP effects chips are emulated closely enough for the original firmware to boot and make the sound. Bring the OS update ZIP from Roland's website. |
+| <a href="https://github.com/zerosize-audio/bluebox"><img src="https://raw.githubusercontent.com/zerosize-audio/bluebox/HEAD/docs/screenshots/home.png" width="360" alt="Bluebox"></a> | **[Bluebox](https://github.com/zerosize-audio/bluebox)**<br>The DSI Evolver desktop synthesizer, emulated at the hardware level: the PIC18 and ADSP-2191 run the instrument's unmodified firmware, and the analog voices are modelled at component level. Thru-zero FM and twelve filter models on top. |
+| <a href="https://github.com/zerosize-audio/zs-16"><img src="https://raw.githubusercontent.com/zerosize-audio/zs-16/HEAD/docs/panel.jpg" width="360" alt="ZS-16"></a> | **[ZS-16](https://github.com/zerosize-audio/zs-16)**<br>A TBD-compatible groovebox. It compiles the open-source CTAG TBD DSP engine and wraps it in a playable copy of the TBD-16 front panel, so the GrooveBoxRack and its sound processors run in your DAW. |
+| <a href="https://github.com/zerosize-audio/digicore"><img src="https://raw.githubusercontent.com/zerosize-audio/digicore/HEAD/docs/media/play.png" width="360" alt="digicore"></a> | **[digicore](https://github.com/zerosize-audio/digicore)**<br>A lo-fi break mangler based on the Pikocore firmware by Zack Scholl. Drum loops play through 8-bit, 24 kHz sample memory and get chopped, repeated, reversed, stretched and gated in time with your song. |
+| <a href="https://github.com/zerosize-audio/sunbox"><img src="https://raw.githubusercontent.com/zerosize-audio/sunbox/HEAD/docs/media/home.png" width="360" alt="Sunbox"></a> | **[Sunbox](https://github.com/zerosize-audio/sunbox)**<br>A JoMoX SunSyn that runs JoMoX's own OS. The PIC17C44 and TMS320C25 processors are emulated, so the original OS boots and plays the voices, and the analog VCOs, filter and VCA are modelled. Bring the OS update from JoMoX's website. |
+| <a href="https://github.com/zerosize-audio/gizmo"><img src="https://raw.githubusercontent.com/zerosize-audio/gizmo/HEAD/docs/screenshots/home.png" width="360" alt="Gizmo"></a> | **[Gizmo](https://github.com/zerosize-audio/gizmo)**<br>An Ensoniq Fizmo that runs Ensoniq's own OS. The MC68340 processor, the 48-voice OTTO48 and the ESP2 effects chip are emulated closely enough for the OS update you bring to boot and make the sound. It comes with a wave ROM of its own. |
+| <a href="https://github.com/zerosize-audio/k5000rs"><img src="https://raw.githubusercontent.com/zerosize-audio/k5000rs/HEAD/docs/screenshots/home.png" width="360" alt="K5000RS"></a> | **[K5000RS](https://github.com/zerosize-audio/k5000rs)**<br>A Kawai K5000W that runs Kawai's own OS 4.03. The FR30 processor, the K018 additive chip and the K015 tone generators are emulated, and every edit is sent to the running OS as real K5000 SysEx. Bring the OS file; an open sample ROM is built in. |
+| <a href="https://github.com/zerosize-audio/spacelab"><img src="https://raw.githubusercontent.com/zerosize-audio/spacelab/HEAD/docs/editor.jpg" width="360" alt="SpaceLab"></a> | **[SpaceLab](https://github.com/zerosize-audio/spacelab)**<br>A patchable model of the Buchla Skylab system: ten modules, 176 sockets, cables you drag between them and four voices. Pre-alpha, for Apple silicon Macs and Linux only. Not affiliated with Buchla. |
+
 ## Install
 
 Download the zip for your system from the
