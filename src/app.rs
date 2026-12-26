@@ -1188,21 +1188,51 @@ impl App {
         let targets = self.targets();
         for &f in self.platform.formats() {
             cx.caption(pos2(x, y), &format!("{} FOLDER", f.label()), INK2);
-            let dir = targets
-                .plugin_dirs
-                .get(&f)
-                .map_or_else(|| "NOT INSTALLED".to_owned(), |d| platform::shown(d));
+            let dir = targets.plugin_dirs.get(&f);
+            // CHANGE picks a folder of the user's own, RESET goes back to the default;
+            // either moves what is installed (see `relocate`).
+            let mut bx = area.max.x - 34.0;
+            let mut slot = |cx: &Cx, label: &str| {
+                let w = cx.button_width(label);
+                bx -= w;
+                let r = Rect::from_min_size(
+                    pos2(bx, y + 8.0 - style::BUTTON_H / 2.0),
+                    vec2(w, style::BUTTON_H),
+                );
+                bx -= 12.0;
+                r
+            };
+            if let Some(d) = dir {
+                let r = slot(&cx, "CHANGE");
+                if cx.button(r, "CHANGE", false, true, ("folder", f.label()))
+                    && let Some(picked) = rfd::FileDialog::new()
+                        .set_title(format!("{} folder", f.label()))
+                        .set_directory(d)
+                        .pick_folder()
+                {
+                    self.settings.plugin_dirs.insert(f, picked);
+                    changed = true;
+                }
+                if self.settings.plugin_dirs.contains_key(&f) {
+                    let r = slot(&cx, "RESET");
+                    if cx.button(r, "RESET", false, true, ("reset", f.label())) {
+                        self.settings.plugin_dirs.remove(&f);
+                        changed = true;
+                    }
+                }
+            }
+            let shown = dir.map_or_else(|| "NOT INSTALLED".to_owned(), |d| platform::shown(d));
             cx.text_fit(
                 pos2(vx, y - 2.0),
                 Align2::LEFT_TOP,
-                &dir,
+                &shown,
                 15.0,
                 INK,
                 false,
                 0.0,
-                area.max.x - 34.0 - vx,
+                bx - 12.0 - vx,
             );
-            y += 40.0;
+            y += 52.0;
         }
         cx.caption(pos2(x, y), "EXTRA FILES", INK2);
         cx.text_fit(
@@ -1218,7 +1248,7 @@ impl App {
         y += 26.0;
         cx.paragraph(
             pos2(vx, y),
-            "Standalone apps and sound libraries go in a folder per synth here, for this user. On macOS the manager also clears the quarantine flag from everything it installs. Folders can be changed in settings.json, beside installed.json in the manager's config folder.",
+            "Standalone apps and sound libraries go in a folder per synth here, for this user. A changed plugin folder applies to all synths: what is installed moves there, with the administrator prompt if the folder needs it. Make sure your host scans it. On macOS the manager also clears the quarantine flag from everything it installs.",
             13.0,
             MUTED,
             (area.max.x - 40.0 - vx).max(200.0),

@@ -114,13 +114,12 @@ An update replaces the plugin bundles and the files the previous version install
 Removing a synth deletes only what the manager put there: presets you saved in the same
 folder stay.
 
-The manager keeps its records in its config folder (`installed.json`, `settings.json`
-under `zerosize-audio/manager`). To install a format somewhere else, set it in
-`settings.json`:
-
-```json
-{ "plugin_dirs": { "Vst3": "C:\\Program Files\\Common Files\\VST3" } }
-```
+To install a format somewhere else, press **CHANGE** beside its folder in SETTINGS and pick
+one; **RESET** goes back to the default. The synths already installed move to the new
+folder straight away, with the administrator prompt if it needs one. Make sure your host
+scans the folder you pick. The manager keeps its records in its config folder
+(`installed.json`, `settings.json` under `zerosize-audio/manager`); the chosen folders are
+saved in `settings.json` as `plugin_dirs`.
 
 Plugins found in the usual folders that the manager did not install count as
 "version unknown" and are offered an update.
