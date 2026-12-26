@@ -477,10 +477,9 @@ mod tests {
         assert!(!old.join("vst3/ZS-16.vst3").exists());
         assert!(old.join("clap/ZS-16.clap").exists());
         // Already in place: nothing to do.
-        assert!(
-            relocation(&[("zs-16".to_owned(), moved[0].1.clone())], &t)
-                .moved
-                .is_empty()
+        assert_eq!(
+            relocation(&[("zs-16".to_owned(), moved[0].1.clone())], &t).moved,
+            Vec::new()
         );
     }
 
