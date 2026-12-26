@@ -31,6 +31,10 @@ pub struct State {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// What these settings have been brought up to; see [`Settings::migrate`]. Missing in
+    /// files from before it existed.
+    #[serde(default)]
+    pub version: u32,
     /// Install for this user, or for everyone (with the system's permission prompt).
     pub scope: Scope,
     /// Every synth follows its pre-releases.
@@ -47,7 +51,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            scope: Scope::User,
+            version: SETTINGS_VERSION,
+            scope: Scope::recommended(Platform::current().os),
             prereleases: false,
             prerelease_synths: BTreeSet::new(),
             auto_update_manager: true,
@@ -64,6 +69,21 @@ pub enum Scope {
     AllUsers,
 }
 
+impl Scope {
+    /// Where plugins go unless the user says otherwise: the folders hosts scan without
+    /// being told. On Windows that is only `Program Files\Common Files`: the per-user
+    /// folders the VST3 and CLAP specifications name are seldom scanned.
+    pub const fn recommended(os: Os) -> Self {
+        match os {
+            Os::Windows => Self::AllUsers,
+            Os::MacOs | Os::Linux => Self::User,
+        }
+    }
+}
+
+/// The current [`Settings::version`].
+pub const SETTINGS_VERSION: u32 = 1;
+
 /// Where an install goes.
 #[derive(Clone, Debug)]
 pub struct Targets {
@@ -72,6 +92,26 @@ pub struct Targets {
 }
 
 impl Settings {
+    /// Brings settings saved by an older manager up to date; true when they changed.
+    ///
+    /// 1: Windows installs went to the per-user folders, which hosts don't scan by
+    /// default, and nobody could have chosen them: they were the default. They now go to
+    /// `Program Files\Common Files`, unless a folder was chosen by hand.
+    pub fn migrate(&mut self, os: Os) -> bool {
+        if self.version >= SETTINGS_VERSION {
+            return false;
+        }
+        if self.version < 1
+            && os == Os::Windows
+            && self.scope == Scope::User
+            && self.plugin_dirs.is_empty()
+        {
+            self.scope = Scope::AllUsers;
+        }
+        self.version = SETTINGS_VERSION;
+        true
+    }
+
     pub fn targets(&self, platform: Platform) -> Targets {
         let plugin_dirs = platform
             .formats()
@@ -271,6 +311,30 @@ mod tests {
             s.targets(linux).plugin_dirs[&Format::Clap],
             PathBuf::from("/opt/clap")
         );
+    }
+
+    #[test]
+    fn windows_installs_move_to_the_folders_hosts_scan() {
+        assert_eq!(Scope::recommended(Os::Windows), Scope::AllUsers);
+        assert_eq!(Scope::recommended(Os::MacOs), Scope::User);
+        // Saved by an older manager: the per-user default, never chosen.
+        let old = r#"{"scope": "User", "auto_update_manager": true}"#;
+        let mut s: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(s.version, 0);
+        assert!(s.migrate(Os::Windows));
+        assert_eq!((s.scope, s.version), (Scope::AllUsers, SETTINGS_VERSION));
+        // Once done, a later choice of THIS USER stays.
+        s.scope = Scope::User;
+        assert!(!s.migrate(Os::Windows));
+        assert_eq!(s.scope, Scope::User);
+        // A folder chosen by hand keeps its scope; other systems keep theirs.
+        let mut s: Settings = serde_json::from_str(old).unwrap();
+        s.plugin_dirs.insert(Format::Vst3, r"D:\VST3".into());
+        s.migrate(Os::Windows);
+        assert_eq!(s.scope, Scope::User);
+        let mut s: Settings = serde_json::from_str(old).unwrap();
+        assert!(s.migrate(Os::MacOs));
+        assert_eq!(s.scope, Scope::User);
     }
 
     #[test]

@@ -26,6 +26,11 @@ pub enum Job {
         repo: String,
         record: Record,
     },
+    /// Moves these synths' plugins to the folders `targets` names.
+    Relocate {
+        records: Vec<(String, Record)>,
+        targets: Targets,
+    },
 }
 
 pub enum Event {
@@ -45,6 +50,10 @@ pub enum Event {
     Removed {
         repo: String,
         result: Result<(), String>,
+    },
+    Relocated {
+        repos: Vec<String>,
+        result: Result<Vec<(String, Record)>, String>,
     },
     Manager(ManagerEvent),
 }
@@ -94,14 +103,17 @@ impl Worker {
     }
 
     pub fn queue(&self, job: Job) {
-        let repo = match &job {
-            Job::Install { synth, .. } => synth.repo.clone(),
-            Job::Remove { repo, .. } => repo.clone(),
+        let repos = match &job {
+            Job::Install { synth, .. } => vec![synth.repo.clone()],
+            Job::Remove { repo, .. } => vec![repo.clone()],
+            Job::Relocate { records, .. } => records.iter().map(|(r, _)| r.clone()).collect(),
         };
-        self.send(Event::Progress {
-            repo,
-            phase: Phase::Queued,
-        });
+        for repo in repos {
+            self.send(Event::Progress {
+                repo,
+                phase: Phase::Queued,
+            });
+        }
         let _ = self.jobs.send(job);
     }
 
@@ -146,6 +158,25 @@ impl Worker {
                     self.elevated(&repo, ops, Phase::Removing)
                 });
                 self.send(Event::Removed { repo, result });
+            }
+            Job::Relocate { records, targets } => {
+                let repos: Vec<String> = records.iter().map(|(r, _)| r.clone()).collect();
+                let all = |phase: Phase| {
+                    for repo in &repos {
+                        self.send(Event::Progress {
+                            repo: repo.clone(),
+                            phase: phase.clone(),
+                        });
+                    }
+                };
+                all(Phase::Installing);
+                let result = install::relocate(&records, &targets, &mut |ops| {
+                    all(Phase::Permission);
+                    let r = privileged::elevated(ops);
+                    all(Phase::Installing);
+                    r
+                });
+                self.send(Event::Relocated { repos, result });
             }
         }
     }

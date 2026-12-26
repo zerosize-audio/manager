@@ -259,17 +259,19 @@ pub fn place(
         };
         return Err(format!("the release holds {found}"));
     }
-    // The previous version's plugins this one does not replace (another format, or the
-    // other of this user / all users), in the same batch: one permission prompt at most.
+    privileged::apply(&ops, &mut *elevate)?;
+    // Then the previous version's plugins this one does not replace (another format, or
+    // the other of this user / all users): only once the new ones are in, so a refused
+    // permission prompt doesn't leave the synth with neither.
     if let Some(prev) = prev {
-        ops.extend(
-            prev.plugins
-                .iter()
-                .filter(|p| !plugins.contains(p))
-                .map(|p| Op::Remove(p.clone())),
-        );
+        let stale: Vec<Op> = prev
+            .plugins
+            .iter()
+            .filter(|p| !plugins.contains(p))
+            .map(|p| Op::Remove(p.clone()))
+            .collect();
+        privileged::apply(&stale, elevate)?;
     }
-    privileged::apply(&ops, elevate)?;
 
     let mut data_dir = None;
     let mut data_files = Vec::new();
@@ -337,6 +339,66 @@ fn remove_files(dir: &Path, files: &[PathBuf]) {
     let _ = std::fs::remove_dir(dir);
 }
 
+/// What [`relocate`] does: copies to make, then the old copies to remove, and the
+/// records as they will be.
+pub struct Relocation {
+    copies: Vec<Op>,
+    removals: Vec<Op>,
+    pub moved: Vec<(String, Record)>,
+}
+
+/// Plans moving installed plugins that are not where `targets` puts their format now.
+/// Plugins of a format no longer installed, and ones deleted by hand, stay as they are.
+pub fn relocation(records: &[(String, Record)], targets: &Targets) -> Relocation {
+    let mut plan = Relocation {
+        copies: Vec::new(),
+        removals: Vec::new(),
+        moved: Vec::new(),
+    };
+    for (repo, record) in records {
+        let mut new = record.clone();
+        for p in &mut new.plugins {
+            let Some(name) = p.file_name().map(ToOwned::to_owned) else {
+                continue;
+            };
+            let Some(dir) =
+                Format::of(&name.to_string_lossy()).and_then(|f| targets.plugin_dirs.get(&f))
+            else {
+                continue;
+            };
+            if p.parent() == Some(dir.as_path()) || !p.exists() {
+                continue;
+            }
+            let dest = dir.join(name);
+            plan.copies.push(Op::Replace {
+                src: p.clone(),
+                dest: dest.clone(),
+            });
+            plan.removals.push(Op::Remove(p.clone()));
+            *p = dest;
+        }
+        if new != *record {
+            plan.moved.push((repo.clone(), new));
+        }
+    }
+    plan
+}
+
+/// Moves installed plugins to where `targets` puts their format now, every synth in one
+/// batch (one permission prompt at most). Returns the records that changed.
+pub fn relocate(
+    records: &[(String, Record)],
+    targets: &Targets,
+    elevate: Elevate,
+) -> Result<Vec<(String, Record)>> {
+    let plan = relocation(records, targets);
+    // Copies first, in their own batch: the old plugins go only once the new ones are
+    // in place, so a refused permission prompt loses nothing.
+    privileged::apply(&plan.copies, &mut *elevate)?;
+    privileged::apply(&plan.removals, elevate)?;
+    Ok(plan.moved)
+}
+
 /// Uninstalls what `record` lists.
 pub fn remove(record: &Record, elevate: Elevate) -> Result<()> {
     let ops: Vec<Op> = record
@@ -375,6 +437,70 @@ mod tests {
                 .collect::<BTreeMap<_, _>>(),
             data_root: base.join("data"),
         }
+    }
+
+    #[test]
+    fn relocation_moves_plugins_to_the_new_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("user");
+        let vst3 = old.join("vst3/ZS-16.vst3/Contents/x86_64-win/ZS-16.vst3");
+        write(&vst3, "vst3");
+        write(&old.join("clap/ZS-16.clap"), "clap");
+        let record = Record {
+            tag: "v0.1.2".into(),
+            plugins: vec![
+                old.join("vst3/ZS-16.vst3"),
+                old.join("clap/ZS-16.clap"),
+                // Deleted by hand: left alone.
+                old.join("clap/Gone.clap"),
+            ],
+            ..Record::default()
+        };
+        let new = dir.path().join("system");
+        // CLAP no longer installed: its plugin stays.
+        let t = targets(&new, &[Format::Vst3]);
+        let records = [("zs-16".to_owned(), record)];
+        let moved = relocate(&records, &t, &mut no_elevation).unwrap();
+        assert_eq!(moved.len(), 1);
+        assert_eq!(
+            moved[0].1.plugins,
+            [
+                new.join("vst3/ZS-16.vst3"),
+                old.join("clap/ZS-16.clap"),
+                old.join("clap/Gone.clap"),
+            ]
+        );
+        assert!(
+            new.join("vst3/ZS-16.vst3/Contents/x86_64-win/ZS-16.vst3")
+                .exists()
+        );
+        assert!(!old.join("vst3/ZS-16.vst3").exists());
+        assert!(old.join("clap/ZS-16.clap").exists());
+        // Already in place: nothing to do.
+        assert!(
+            relocation(&[("zs-16".to_owned(), moved[0].1.clone())], &t)
+                .moved
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_refused_copy_keeps_the_old_plugins() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("user/clap/ZS-16.clap");
+        write(&old, "clap");
+        let record = Record {
+            tag: "v0.1.2".into(),
+            plugins: vec![old.clone()],
+            ..Record::default()
+        };
+        // A folder that cannot be made: a file stands where it would go.
+        let blocker = dir.path().join("system");
+        write(&blocker, "file");
+        let t = targets(&blocker, &[Format::Clap]);
+        let records = [("zs-16".to_owned(), record)];
+        assert!(relocate(&records, &t, &mut no_elevation).is_err());
+        assert!(old.exists());
     }
 
     /// The layout of `ZS-16-0.1.2-windows-x86_64.zip`.

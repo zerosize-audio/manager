@@ -11,10 +11,10 @@ use eframe::egui::{
 
 use crate::catalog::{Release, Synth};
 use crate::changelog::{Block, Note};
-use crate::install::Phase;
+use crate::install::{self, Phase};
 use crate::platform::{self, Platform};
 use crate::selfupdate;
-use crate::state::{self, Installed, Scope, Settings, State, Targets};
+use crate::state::{self, Installed, Record, Scope, Settings, State, Targets};
 use crate::style::{self, ACCENT_TEXT, Cx, Dot, INK, INK2, MUTED, ink, st};
 use crate::version;
 use crate::worker::{Event, Job, ManagerEvent, Worker};
@@ -132,7 +132,11 @@ impl App {
         style::setup(&cc.egui_ctx);
         let (worker, events) = Worker::start(cc.egui_ctx.clone());
         let platform = Platform::current();
-        let settings = state::load_settings();
+        let mut settings = state::load_settings();
+        let migrated = settings.migrate(platform.os);
+        if migrated {
+            let _ = state::save(&state::settings_path(), &settings);
+        }
         // Show the last list straight away; the fresh one replaces it.
         let synths: Vec<Synth> = std::fs::read(crate::worker::synths_cache_path())
             .ok()
@@ -167,6 +171,10 @@ impl App {
             started: Instant::now(),
             settings,
         };
+        if migrated {
+            // Plugins installed where these settings no longer put them follow.
+            app.relocate();
+        }
         app.rescan();
         app.load_shots();
         app.refresh();
@@ -289,6 +297,24 @@ impl App {
                 }
                 self.rescan();
             }
+            Event::Relocated { repos, result } => {
+                for repo in &repos {
+                    self.jobs.remove(repo);
+                }
+                match result {
+                    Ok(moved) => {
+                        self.state.installed.extend(moved);
+                        self.save_state();
+                    }
+                    Err(e) => {
+                        for repo in repos {
+                            self.errors
+                                .insert(repo, format!("cannot move the plugins: {e}"));
+                        }
+                    }
+                }
+                self.rescan();
+            }
             Event::Manager(m) => {
                 self.manager = match m {
                     ManagerEvent::UpToDate => Manager::UpToDate,
@@ -325,6 +351,28 @@ impl App {
             prev: self.state.installed.get(repo).cloned(),
             targets: self.targets(),
         });
+    }
+
+    /// Moves installed plugins that are not in the folders the settings name now, all in
+    /// one go: one permission prompt at most. Synths busy with another job are left.
+    fn relocate(&mut self) {
+        let records: Vec<(String, Record)> = self
+            .state
+            .installed
+            .iter()
+            .filter(|(repo, _)| !self.jobs.contains_key(*repo))
+            .map(|(repo, r)| (repo.clone(), r.clone()))
+            .collect();
+        let targets = self.targets();
+        let moved = install::relocation(&records, &targets).moved;
+        if moved.is_empty() {
+            return;
+        }
+        let records = records
+            .into_iter()
+            .filter(|(repo, _)| moved.iter().any(|(m, _)| m == repo))
+            .collect();
+        self.worker.queue(Job::Relocate { records, targets });
     }
 
     fn remove(&mut self, repo: &str) {
@@ -1111,16 +1159,23 @@ impl App {
             }
             sx += w + 12.0;
         }
-        if self.settings.scope == Scope::AllUsers {
+        let note = if self.settings.scope == Scope::AllUsers {
             let prompt = match self.platform.os {
                 platform::Os::MacOs => "your Mac's administrator password",
                 platform::Os::Windows => "the Windows administrator prompt",
                 platform::Os::Linux => "the administrator prompt (polkit)",
             };
+            Some(format!("Installs ask for {prompt}"))
+        } else if self.settings.scope != Scope::recommended(self.platform.os) {
+            Some("Most hosts don't scan these folders unless you add them".to_owned())
+        } else {
+            None
+        };
+        if let Some(note) = note {
             cx.text_fit(
                 pos2(sx + 12.0, y + 8.0),
                 Align2::LEFT_CENTER,
-                &format!("Installs ask for {prompt}"),
+                &note,
                 13.0,
                 MUTED,
                 false,
@@ -1262,6 +1317,8 @@ impl App {
 
         if changed {
             self.save_settings();
+            // A new scope or folder: what is installed moves there.
+            self.relocate();
             self.rescan();
         }
     }

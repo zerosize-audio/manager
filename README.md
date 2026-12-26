@@ -73,29 +73,38 @@ clears their quarantine flag for you.
 ## Where things go
 
 The manager downloads each synth's release archive for your system from GitHub, checks it
-against the release's `SHA256SUMS` when there is one, and copies its plugins to your
-per-user plugin folders, so by default it never needs administrator rights:
+against the release's `SHA256SUMS` when there is one, and copies its plugins to the
+folders hosts scan without being told:
 
 | | VST3 | CLAP | AU |
 |---|---|---|---|
 | macOS | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/CLAP` | `~/Library/Audio/Plug-Ins/Components` |
-| Windows | `%LOCALAPPDATA%\Programs\Common\VST3` | `%LOCALAPPDATA%\Programs\Common\CLAP` | |
+| Windows | `C:\Program Files\Common Files\VST3` | `C:\Program Files\Common Files\CLAP` | |
 | Linux | `~/.vst3` | `~/.clap` | |
+
+On macOS and Linux these are your own folders, so installs need no administrator rights.
+On Windows they are shared by all users, so each install asks once with the UAC prompt.
+Windows also has per-user folders (`%LOCALAPPDATA%\Programs\Common\VST3` and `…\CLAP`), but
+most hosts don't scan them unless you add them. Managers before 0.1.13 installed there; on
+its first start 0.1.13 moves those plugins to `Common Files`, with one UAC prompt for all of
+them. If you refuse it, they stay where they are and move on their next update.
 
 Everything else in the archive (standalone apps, sound libraries such as ZS-16's
 `sdcard_image`) goes to the synth's folder in the shared data folder:
 `~/Library/Application Support/zerosize-audio/<Synth>`, `%APPDATA%\zerosize-audio\<Synth>`
 or `~/.local/share/zerosize-audio/<Synth>`, which is where the synths look for it.
 
-### Installing for all users
+### This user or all users
 
-SETTINGS › INSTALL FOR › **ALL USERS** installs plugins to the system folders instead
-(`/Library/Audio/Plug-Ins/…`, `C:\Program Files\Common Files\VST3` and `…\CLAP`,
-`/usr/lib/vst3` and `/usr/lib/clap`). Each install then asks once, with the system's own
-prompt: the administrator password dialog on macOS, UAC on Windows, polkit (`pkexec`) on
-Linux. The same prompt appears for THIS USER if a plugin folder exists but isn't yours
-(some installers leave `~/Library/Audio/Plug-Ins/Components` owned by an administrator).
-Switching between the two moves installed synths on their next install or update.
+SETTINGS › INSTALL FOR chooses between the two. On macOS and Linux, **ALL USERS** installs
+plugins to the system folders (`/Library/Audio/Plug-Ins/…`, `/usr/lib/vst3` and
+`/usr/lib/clap`), and each install asks once with the system's own prompt: the
+administrator password dialog on macOS, polkit (`pkexec`) on Linux. On Windows ALL USERS is
+the default and **THIS USER** picks the per-user folders above. The prompt also appears for
+THIS USER if a plugin folder exists but isn't yours (some installers leave
+`~/Library/Audio/Plug-Ins/Components` owned by an administrator). Switching moves the
+installed synths' plugins to the new folders straight away, with one prompt for all of them
+when it needs one.
 
 On macOS the manager clears the quarantine flag (`com.apple.quarantine`) from every
 plugin and standalone app it installs, so hosts load them without Gatekeeper's warning.
