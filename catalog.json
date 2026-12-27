@@ -9,7 +9,7 @@
     },
     {
       "repo": "bluebox",
-      "name": "Bluebox",
+      "name": "bluebox",
       "description": "The DSI Evolver desktop synthesizer, emulated at the hardware level: the PIC18 and ADSP-2191 run the instrument's unmodified firmware, and the analog voices are modelled at component level. Thru-zero FM and twelve filter models on top.",
       "screenshot": "docs/screenshots/home.png",
       "plugins": ["Bluebox"]
@@ -30,7 +30,7 @@
     },
     {
       "repo": "sunbox",
-      "name": "Sunbox",
+      "name": "sunbox",
       "description": "A JoMoX SunSyn that runs JoMoX's own OS. The PIC17C44 and TMS320C25 processors are emulated, so the original OS boots and plays the voices, and the analog VCOs, filter and VCA are modelled. Bring the OS update from JoMoX's website.",
       "screenshot": "docs/media/home.png",
       "plugins": ["sunbox"]
