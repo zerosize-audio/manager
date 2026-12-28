@@ -373,6 +373,7 @@ pub fn synths(client: &Client, platform: Platform) -> Result<Vec<Synth>, Error> 
                 .as_deref()
                 .map(|s| resolve_url(s, &entry.repo, branch)),
             plugins: entry.plugins.clone(),
+            formerly: entry.formerly.clone(),
             html_url: html_url.clone(),
             os_url: os.map(|o| os_url(&o, &html_url)),
             release,
@@ -405,6 +406,7 @@ pub fn synths(client: &Client, platform: Platform) -> Result<Vec<Synth>, Error> 
             description: repo.description.clone().unwrap_or_default(),
             screenshot_url,
             plugins: vec![repo.name.clone()],
+            formerly: Vec::new(),
             os_url: os.map(|o| os_url(&o, &repo.html_url)),
             html_url: repo.html_url.clone(),
             release,

@@ -1406,6 +1406,7 @@ mod tests {
             description: String::new(),
             screenshot_url: None,
             plugins: vec!["VXT Emulator".into()],
+            formerly: Vec::new(),
             html_url: String::new(),
             os_url: None,
             changelog: Vec::new(),

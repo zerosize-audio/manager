@@ -171,6 +171,19 @@ pub fn load_settings() -> Settings {
     load(&settings_path())
 }
 
+/// Where plugins of `format` can be: the chosen folder, then this user's and all users'.
+pub fn plugin_dirs(format: Format, os: Os, targets: &Targets) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = targets
+        .plugin_dirs
+        .get(&format)
+        .cloned()
+        .into_iter()
+        .collect();
+    dirs.extend(platform::user_plugin_dir(os, format));
+    dirs.extend(platform::system_plugin_dirs(os, format));
+    dirs
+}
+
 /// Whether, and which version of, a synth is on this computer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Installed {
@@ -189,10 +202,7 @@ pub fn detect(synth: &Synth, record: Option<&Record>, os: Os, targets: &Targets)
         return Installed::Version(r.tag.clone());
     }
     for f in Format::ALL {
-        let mut dirs: Vec<PathBuf> = targets.plugin_dirs.get(&f).cloned().into_iter().collect();
-        dirs.extend(platform::user_plugin_dir(os, f));
-        dirs.extend(platform::system_plugin_dirs(os, f));
-        for dir in dirs {
+        for dir in plugin_dirs(f, os, targets) {
             for name in &synth.plugins {
                 if dir.join(format!("{name}.{}", f.ext())).exists() {
                     return Installed::Unknown;
@@ -214,6 +224,7 @@ mod tests {
             description: String::new(),
             screenshot_url: None,
             plugins: vec!["digicore".into()],
+            formerly: Vec::new(),
             html_url: String::new(),
             os_url: None,
             release: None,

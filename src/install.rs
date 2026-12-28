@@ -8,9 +8,9 @@ use sha2::{Digest, Sha256};
 
 use crate::catalog::{Release, Synth};
 use crate::http::Client;
-use crate::platform::{self, Format};
+use crate::platform::{self, Format, Platform};
 use crate::privileged::{self, Elevate, Op};
-use crate::state::{Record, Targets};
+use crate::state::{self, Record, Targets};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Phase {
@@ -64,12 +64,16 @@ pub fn install(
     progress(Phase::Installing);
     let staging = cache.join("staging").join(&synth.repo);
     let _ = std::fs::remove_dir_all(&staging);
+    let former = former_copies(&synth.formerly, targets, |f| {
+        state::plugin_dirs(f, Platform::current().os, targets)
+    });
+    let prev = with_former_copies(prev, former);
     let result = extract(&archive, &staging).and_then(|()| {
         place(
             &content_root(&staging),
             &synth.data_folder(),
             &release.tag,
-            prev,
+            prev.as_ref(),
             targets,
             elevate,
         )
@@ -77,6 +81,42 @@ pub fn install(
     let _ = std::fs::remove_dir_all(&staging);
     let _ = std::fs::remove_file(&archive);
     result
+}
+
+/// Plugins still there under a synth's former names, in the formats being installed: put
+/// there by hand, they are in no record.
+fn former_copies(
+    names: &[String],
+    targets: &Targets,
+    dirs: impl Fn(Format) -> Vec<PathBuf>,
+) -> Vec<PathBuf> {
+    let mut found = BTreeSet::new();
+    for &format in targets.plugin_dirs.keys() {
+        for dir in dirs(format) {
+            for name in names {
+                let copy = dir.join(format!("{name}.{}", format.ext()));
+                if copy.exists() {
+                    found.insert(copy);
+                }
+            }
+        }
+    }
+    found.into_iter().collect()
+}
+
+/// `prev` with `former` among its plugins, so that [`place`] removes them with the rest of
+/// what the new version replaces.
+fn with_former_copies(prev: Option<&Record>, former: Vec<PathBuf>) -> Option<Record> {
+    if prev.is_none() && former.is_empty() {
+        return None;
+    }
+    let mut record = prev.cloned().unwrap_or_default();
+    for copy in former {
+        if !record.plugins.contains(&copy) {
+            record.plugins.push(copy);
+        }
+    }
+    Some(record)
 }
 
 /// Checks `file` against its line in a `sha256sum`-style list. A list that does not name
@@ -589,6 +629,59 @@ mod tests {
             "mine"
         );
         assert!(data.join("sdcard_image/factory/kits/mine.json").exists());
+    }
+
+    /// Installs a release holding `heliosyn` where `sunbox` was, with `prev` as its record.
+    fn rename_over(base: &Path, prev: Option<&Record>) -> Record {
+        let t = targets(base, &[Format::Vst3, Format::Clap]);
+        let src = base.join("src");
+        write(&src.join("heliosyn.clap"), "new");
+        write(&src.join("heliosyn.vst3/Contents/heliosyn"), "new");
+        let former = former_copies(&["sunbox".to_owned()], &t, |f| {
+            vec![t.plugin_dirs[&f].clone()]
+        });
+        let prev = with_former_copies(prev, former);
+        let r = place(&src, "heliosyn", "v2", prev.as_ref(), &t, &mut no_elevation).unwrap();
+        assert!(base.join("clap/heliosyn.clap").exists());
+        assert!(base.join("vst3/heliosyn.vst3").exists());
+        assert!(!base.join("clap/sunbox.clap").exists());
+        assert!(!base.join("vst3/sunbox.vst3").exists());
+        assert_eq!(r.plugins.len(), 2, "the record names the new plugins only");
+        r
+    }
+
+    #[test]
+    fn a_renamed_synth_replaces_its_former_plugins() {
+        let base = tempfile::tempdir().unwrap();
+        let clap = base.path().join("clap/sunbox.clap");
+        let vst3 = base.path().join("vst3/sunbox.vst3");
+        let other = base.path().join("clap/other.clap");
+        write(&other, "x");
+
+        // Installed by the manager.
+        write(&clap, "old");
+        write(&vst3.join("Contents/sunbox"), "old");
+        let record = Record {
+            tag: "v1".into(),
+            plugins: vec![clap.clone(), vst3.clone()],
+            ..Record::default()
+        };
+        rename_over(base.path(), Some(&record));
+
+        // Put there by hand.
+        write(&clap, "old");
+        write(&vst3.join("Contents/sunbox"), "old");
+        rename_over(base.path(), None);
+        assert!(other.exists());
+    }
+
+    #[test]
+    fn a_former_copy_stays_in_a_format_not_installed() {
+        let base = tempfile::tempdir().unwrap();
+        write(&base.path().join("clap/sunbox.clap"), "old");
+        let t = targets(base.path(), &[Format::Vst3]);
+        let dirs = |f: Format| vec![base.path().join(f.ext())];
+        assert!(former_copies(&["sunbox".to_owned()], &t, dirs).is_empty());
     }
 
     #[test]

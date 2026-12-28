@@ -30,10 +30,11 @@
     },
     {
       "repo": "sunbox",
-      "name": "sunbox",
-      "description": "A JoMoX SunSyn that runs JoMoX's own OS. The PIC17C44 and TMS320C25 processors are emulated, so the original OS boots and plays the voices, and the analog VCOs, filter and VCA are modelled. Bring the OS update from JoMoX's website.",
+      "name": "heliosyn",
+      "description": "A JoMoX SunSyn that runs JoMoX's own OS. The PIC17C44 and TMS320C25 processors are emulated, so the original OS boots and plays the voices, and the analog VCOs, filter and VCA are modelled. Bring the OS update from JoMoX's website. Formerly called sunbox.",
       "screenshot": "docs/media/home.png",
-      "plugins": ["sunbox"]
+      "plugins": ["heliosyn", "sunbox"],
+      "formerly": ["sunbox"]
     },
     {
       "repo": "eight-rs",
@@ -43,5 +44,5 @@
       "plugins": ["eight-rs"]
     }
   ],
-  "exclude": ["manager", ".github"]
+  "exclude": ["manager", ".github", "heliosyn"]
 }

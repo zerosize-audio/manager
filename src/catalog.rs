@@ -35,6 +35,10 @@ pub struct CatalogEntry {
     /// The plugins' bundle names without extension, used to notice copies installed by hand.
     #[serde(default)]
     pub plugins: Vec<String>,
+    /// Bundle names from before the synth was renamed, without extension. Installing it
+    /// removes those copies, which hosts would list as the same plugin.
+    #[serde(default)]
+    pub formerly: Vec<String>,
     /// Where to get the OS or firmware the synth runs: a section of its README
     /// (`get-the-os`) or a full URL; empty for none. Without it, the README is searched
     /// for a heading on getting the OS or firmware.
@@ -54,6 +58,9 @@ pub struct Synth {
     pub description: String,
     pub screenshot_url: Option<String>,
     pub plugins: Vec<String>,
+    /// The plugins' bundle names before the synth was renamed.
+    #[serde(default)]
+    pub formerly: Vec<String>,
     pub html_url: String,
     /// The page that explains how to get the synth's OS, when it needs one.
     #[serde(default)]
