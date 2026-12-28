@@ -34,6 +34,13 @@
       "description": "A JoMoX SunSyn that runs JoMoX's own OS. The PIC17C44 and TMS320C25 processors are emulated, so the original OS boots and plays the voices, and the analog VCOs, filter and VCA are modelled. Bring the OS update from JoMoX's website.",
       "screenshot": "docs/media/home.png",
       "plugins": ["sunbox"]
+    },
+    {
+      "repo": "eight-rs",
+      "name": "eight-rs",
+      "description": "A Yamaha FS1R: eight FM operators and eight formant operators in each of four parts, so it does glassy electric pianos as well as vowels and choirs. The sound comes from FSVR, an open-source rewrite of the FS1R's engine. It plays without a ROM; bring an EPROM image for the factory library.",
+      "screenshot": "docs/media/home.png",
+      "plugins": ["eight-rs"]
     }
   ],
   "exclude": ["manager", ".github"]
