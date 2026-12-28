@@ -681,7 +681,10 @@ mod tests {
         write(&base.path().join("clap/sunbox.clap"), "old");
         let t = targets(base.path(), &[Format::Vst3]);
         let dirs = |f: Format| vec![base.path().join(f.ext())];
-        assert!(former_copies(&["sunbox".to_owned()], &t, dirs).is_empty());
+        assert_eq!(
+            former_copies(&["sunbox".to_owned()], &t, dirs),
+            Vec::<PathBuf>::new()
+        );
     }
 
     #[test]
