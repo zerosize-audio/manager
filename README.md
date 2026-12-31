@@ -22,6 +22,11 @@ then offers **UPDATE** to the latest again.
 
 ![A changelog](docs/changelog.png)
 
+**SETTINGS › THEME** switches between the black-on-white look and a dark one, or follows
+your system's setting.
+
+![The dark theme](docs/dark.png)
+
 | | |
 |---|---|
 | ![Updates](docs/updates.png) **UPDATES**: what has a newer release | ![Settings](docs/settings.png) **SETTINGS**: formats, folders, pre-releases, self-update |

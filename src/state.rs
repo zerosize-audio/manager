@@ -46,6 +46,16 @@ pub struct Settings {
     pub formats: BTreeSet<Format>,
     /// Folders chosen instead of the per-user defaults.
     pub plugin_dirs: BTreeMap<Format, PathBuf>,
+    pub theme: Theme,
+}
+
+/// The app's colours: black on white, light on near-black, or as the system is set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Theme {
+    #[default]
+    Light,
+    Dark,
+    System,
 }
 
 impl Default for Settings {
@@ -58,6 +68,7 @@ impl Default for Settings {
             auto_update_manager: true,
             formats: Format::ALL.into_iter().collect(),
             plugin_dirs: BTreeMap::new(),
+            theme: Theme::Light,
         }
     }
 }
@@ -346,6 +357,14 @@ mod tests {
         let mut s: Settings = serde_json::from_str(old).unwrap();
         assert!(s.migrate(Os::MacOs));
         assert_eq!(s.scope, Scope::User);
+    }
+
+    #[test]
+    fn the_theme_is_light_unless_chosen() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(s.theme, Theme::Light);
+        let s: Settings = serde_json::from_str(r#"{"theme": "System"}"#).unwrap();
+        assert_eq!(s.theme, Theme::System);
     }
 
     #[test]

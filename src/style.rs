@@ -1,20 +1,78 @@
 //! Bluebox's look, inverted: the same fonts, spaced monospace captions, outlined buttons,
-//! capsules with a status dot and an orange accent, in black on a white page.
+//! capsules with a status dot and an orange accent, in black on a white page, or in the
+//! dark theme light on near-black.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Pos2, Rect,
     Sense, Stroke, StrokeKind, Vec2, pos2, text::LayoutJob, vec2,
 };
 
-pub const BG: Color32 = Color32::from_rgb(0xff, 0xff, 0xff);
-pub const INK: Color32 = Color32::from_rgb(0x0a, 0x0a, 0x0c);
-pub const INK2: Color32 = Color32::from_rgb(0x3c, 0x3f, 0x46);
-pub const MUTED: Color32 = Color32::from_rgb(0x8c, 0x90, 0x98);
-pub const ACCENT: Color32 = Color32::from_rgb(0xff, 0x7a, 0x3d);
-/// The accent for text: Bluebox's orange, deepened to read on white.
-pub const ACCENT_TEXT: Color32 = Color32::from_rgb(0xd9, 0x4f, 0x12);
+/// The colours of one theme.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Palette {
+    pub bg: Color32,
+    pub fg: Color32,
+    pub fg2: Color32,
+    pub muted: Color32,
+    pub accent: Color32,
+    /// The accent for text, adjusted to read on `bg`.
+    pub accent_text: Color32,
+}
+
+/// Black on white.
+pub const LIGHT: Palette = Palette {
+    bg: Color32::from_rgb(0xff, 0xff, 0xff),
+    fg: Color32::from_rgb(0x0a, 0x0a, 0x0c),
+    fg2: Color32::from_rgb(0x3c, 0x3f, 0x46),
+    muted: Color32::from_rgb(0x8c, 0x90, 0x98),
+    accent: Color32::from_rgb(0xff, 0x7a, 0x3d),
+    // Bluebox's orange, deepened to read on white.
+    accent_text: Color32::from_rgb(0xd9, 0x4f, 0x12),
+};
+
+/// Light on near-black, as Bluebox itself.
+pub const DARK: Palette = Palette {
+    bg: Color32::from_rgb(0x10, 0x11, 0x14),
+    fg: Color32::from_rgb(0xec, 0xee, 0xf2),
+    fg2: Color32::from_rgb(0xb4, 0xb8, 0xc0),
+    muted: Color32::from_rgb(0x7a, 0x7f, 0x89),
+    accent: Color32::from_rgb(0xff, 0x7a, 0x3d),
+    // Lifted a little to read on near-black.
+    accent_text: Color32::from_rgb(0xff, 0x8c, 0x55),
+};
+
+static DARK_ON: AtomicBool = AtomicBool::new(false);
+
+/// The palette in use.
+pub fn palette() -> Palette {
+    if DARK_ON.load(Ordering::Relaxed) {
+        DARK
+    } else {
+        LIGHT
+    }
+}
+
+pub fn bg() -> Color32 {
+    palette().bg
+}
+pub fn fg() -> Color32 {
+    palette().fg
+}
+pub fn fg2() -> Color32 {
+    palette().fg2
+}
+pub fn muted() -> Color32 {
+    palette().muted
+}
+pub fn accent() -> Color32 {
+    palette().accent
+}
+pub fn accent_text() -> Color32 {
+    palette().accent_text
+}
 
 /// Every button and capsule is this tall, centred on the rect its caller lays out.
 pub const BUTTON_H: f32 = 36.0;
@@ -24,8 +82,9 @@ pub const CAP_DROP: f32 = 0.058;
 
 /// An opaque colour `a` of the way from the page to the ink.
 pub fn ink(a: f32) -> Color32 {
+    let (b, f) = (bg(), fg());
     let m = |b: u8, i: u8| (f32::from(b) + (f32::from(i) - f32::from(b)) * a).round() as u8;
-    Color32::from_rgb(m(BG.r(), INK.r()), m(BG.g(), INK.g()), m(BG.b(), INK.b()))
+    Color32::from_rgb(m(b.r(), f.r()), m(b.g(), f.g()), m(b.b(), f.b()))
 }
 
 pub fn st(width: f32, color: Color32) -> Stroke {
@@ -61,17 +120,32 @@ pub fn setup(ctx: &egui::Context) {
         .or_default()
         .insert(0, "geist-mono".into());
     ctx.set_fonts(fonts);
-    ctx.set_visuals(egui::Visuals::light());
     ctx.style_mut(|s| {
-        s.visuals.panel_fill = BG;
-        s.visuals.window_fill = BG;
-        s.visuals.override_text_color = Some(INK);
-        s.visuals.extreme_bg_color = ink(0.04);
-        s.visuals.selection.bg_fill = ACCENT.linear_multiply(0.5);
-        s.visuals.text_cursor.stroke = st(1.5, INK);
         s.spacing.scroll.bar_width = 6.0;
         s.spacing.scroll.floating = true;
     });
+    set_dark(ctx, false);
+}
+
+/// Switches between the light and the dark palette, for the painter and for egui's own
+/// widgets (scroll bars, text fields).
+pub fn set_dark(ctx: &egui::Context, dark: bool) {
+    let was = DARK_ON.swap(dark, Ordering::Relaxed);
+    if was == dark && ctx.style().visuals.panel_fill == bg() {
+        return;
+    }
+    let mut v = if dark {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
+    v.panel_fill = bg();
+    v.window_fill = bg();
+    v.override_text_color = Some(fg());
+    v.extreme_bg_color = ink(0.04);
+    v.selection.bg_fill = accent().linear_multiply(0.5);
+    v.text_cursor.stroke = st(1.5, fg());
+    ctx.set_visuals(v);
 }
 
 fn job(s: &str, size: f32, color: Color32, mono: bool, spacing: f32, wrap: f32) -> LayoutJob {
@@ -169,7 +243,7 @@ impl Cx<'_> {
 
     pub fn text_width(&self, s: &str, size: f32, mono: bool, spacing: f32) -> f32 {
         self.painter()
-            .layout_job(job(s, size, INK, mono, spacing, f32::INFINITY))
+            .layout_job(job(s, size, fg(), mono, spacing, f32::INFINITY))
             .size()
             .x
     }
@@ -228,9 +302,9 @@ impl Cx<'_> {
         let color = if !enabled {
             ink(0.3)
         } else if strong {
-            INK
+            fg()
         } else {
-            INK2
+            fg2()
         };
         self.text(
             rect.center() + vec2(0.0, 13.0 * CAP_DROP),
@@ -272,16 +346,16 @@ impl Cx<'_> {
         let left = rect.center().x - (2.0 * DOT_R + GAP + label_w) / 2.0;
         let dot = pos2(left + DOT_R, rect.center().y + 12.0 * CAP_DROP);
         if on {
-            self.painter().circle_filled(dot, DOT_R, ACCENT);
+            self.painter().circle_filled(dot, DOT_R, accent());
         } else {
-            self.painter().circle_stroke(dot, DOT_R, st(1.0, MUTED));
+            self.painter().circle_stroke(dot, DOT_R, st(1.0, muted()));
         }
         self.text(
             pos2(left + 2.0 * DOT_R + GAP, rect.center().y + 12.0 * CAP_DROP),
             Align2::LEFT_CENTER,
             label,
             12.0,
-            if on { INK } else { INK2 },
+            if on { fg() } else { fg2() },
             true,
             2.0,
         );
@@ -306,8 +380,8 @@ impl Cx<'_> {
         match f {
             Some(f) => {
                 let x = x0 + (x1 - x0) * f.clamp(0.0, 1.0);
-                p.line_segment([pos2(x0, y), pos2(x, y)], st(2.0, ACCENT));
-                p.circle_filled(pos2(x, y), 5.0, INK);
+                p.line_segment([pos2(x0, y), pos2(x, y)], st(2.0, accent()));
+                p.circle_filled(pos2(x, y), 5.0, fg());
             }
             None => {
                 let w = (x1 - x0) * 0.2;
@@ -315,7 +389,7 @@ impl Cx<'_> {
                 let a = x0 + (x1 - x0 + w) * t - w;
                 p.line_segment(
                     [pos2(a.max(x0), y), pos2((a + w).min(x1), y)],
-                    st(2.0, ACCENT),
+                    st(2.0, accent()),
                 );
             }
         }
@@ -325,13 +399,13 @@ impl Cx<'_> {
     pub fn dot(&self, c: Pos2, kind: Dot) {
         match kind {
             Dot::Accent => {
-                self.painter().circle_filled(c, 4.0, ACCENT);
+                self.painter().circle_filled(c, 4.0, accent());
             }
             Dot::Ink => {
-                self.painter().circle_filled(c, 4.0, INK2);
+                self.painter().circle_filled(c, 4.0, fg2());
             }
             Dot::Empty => {
-                self.painter().circle_stroke(c, 4.0, st(1.0, MUTED));
+                self.painter().circle_stroke(c, 4.0, st(1.0, muted()));
             }
         }
     }
@@ -362,8 +436,8 @@ mod tests {
 
     #[test]
     fn ink_runs_from_the_page_to_black() {
-        assert_eq!(ink(0.0), BG);
-        assert_eq!(ink(1.0), INK);
+        assert_eq!(ink(0.0), bg());
+        assert_eq!(ink(1.0), fg());
         assert!(ink(0.5).r() < 140 && ink(0.5).r() > 120);
     }
 

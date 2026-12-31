@@ -14,8 +14,8 @@ use crate::changelog::{Block, Note};
 use crate::install::{self, Phase};
 use crate::platform::{self, Platform};
 use crate::selfupdate;
-use crate::state::{self, Installed, Record, Scope, Settings, State, Targets};
-use crate::style::{self, ACCENT_TEXT, Cx, Dot, INK, INK2, MUTED, ink, st};
+use crate::state::{self, Installed, Record, Scope, Settings, State, Targets, Theme};
+use crate::style::{self, Cx, Dot, accent_text, fg, fg2, ink, muted, st};
 use crate::version;
 use crate::worker::{Event, Job, ManagerEvent, Worker};
 
@@ -404,7 +404,7 @@ impl App {
             Align2::LEFT_CENTER,
             "ZEROSIZE",
             15.0,
-            INK,
+            fg(),
             true,
             5.0,
         );
@@ -422,9 +422,9 @@ impl App {
         let updates = count(&|s| matches!(s, Status::Outdated(_)));
 
         let (status, color) = match &self.listing {
-            Listing::Loading => ("CHECKING GITHUB".to_owned(), INK2),
-            Listing::Failed(e) if self.synths.is_empty() => (e.clone(), ACCENT_TEXT),
-            Listing::Failed(e) => (format!("{e} · SAVED LIST"), ACCENT_TEXT),
+            Listing::Loading => ("CHECKING GITHUB".to_owned(), fg2()),
+            Listing::Failed(e) if self.synths.is_empty() => (e.clone(), accent_text()),
+            Listing::Failed(e) => (format!("{e} · SAVED LIST"), accent_text()),
             Listing::Ready => {
                 let mins = self.checked_at.map_or(0, |t| t.elapsed().as_secs() / 60);
                 let ago = if mins == 0 {
@@ -432,7 +432,7 @@ impl App {
                 } else {
                     format!("{mins} MIN AGO")
                 };
-                (format!("CHECKED {ago}"), MUTED)
+                (format!("CHECKED {ago}"), muted())
             }
         };
 
@@ -509,13 +509,13 @@ impl App {
             if x + width > right - 24.0 {
                 break;
             }
-            let r = cx.caption(pos2(x, y - 8.0), label, INK2);
+            let r = cx.caption(pos2(x, y - 8.0), label, fg2());
             let v = cx.text(
                 pos2(r.max.x + 12.0, y),
                 Align2::LEFT_CENTER,
                 &n.to_string(),
                 18.0,
-                if hot { ACCENT_TEXT } else { INK },
+                if hot { accent_text() } else { fg() },
                 true,
                 1.0,
             );
@@ -551,18 +551,18 @@ impl App {
                 Align2::CENTER_CENTER,
                 name,
                 15.0,
-                if on { INK } else { INK2 },
+                if on { fg() } else { fg2() },
                 true,
                 3.5,
             );
             if on {
                 cx.painter()
-                    .circle_filled(pos2(c.x, h - MARGIN - 62.0), 4.0, style::ACCENT);
+                    .circle_filled(pos2(c.x, h - MARGIN - 62.0), 4.0, style::accent());
             } else if *page == Page::Updates && updates > 0 {
                 cx.painter().circle_stroke(
                     pos2(c.x, h - MARGIN - 62.0),
                     4.0,
-                    st(1.0, style::ACCENT),
+                    st(1.0, style::accent()),
                 );
             }
             let hit = cx.ui.interact(
@@ -617,7 +617,7 @@ impl App {
                 Align2::CENTER_CENTER,
                 msg,
                 13.0,
-                MUTED,
+                muted(),
                 true,
                 3.0,
             );
@@ -672,17 +672,21 @@ impl App {
                 None => (false, false),
             };
             let older = installed.is_some() && !newer && !current;
-            let (body, strong) = if older { (MUTED, MUTED) } else { (INK2, INK) };
+            let (body, strong) = if older {
+                (muted(), muted())
+            } else {
+                (fg2(), fg())
+            };
             let title = Self::note_title(note, newer, current);
             let r = cx.caption(
                 pos2(x0, y),
                 &title,
                 if newer {
-                    ACCENT_TEXT
+                    accent_text()
                 } else if older {
-                    MUTED
+                    muted()
                 } else {
-                    INK
+                    fg()
                 },
             );
             if newer {
@@ -708,7 +712,7 @@ impl App {
                         pos2(x0, y),
                         "No notes for this release.",
                         14.0,
-                        MUTED,
+                        muted(),
                         width,
                         1,
                     )
@@ -761,7 +765,7 @@ impl App {
             } else {
                 format!("SHOW {more} OLDER")
             };
-            let r = cx.caption(pos2(x0, y), &label, INK2);
+            let r = cx.caption(pos2(x0, y), &label, fg2());
             let resp = cx.ui.interact(
                 r.expand(6.0),
                 egui::Id::new((&synth.repo, "older")),
@@ -832,7 +836,7 @@ impl App {
                     Align2::CENTER_CENTER,
                     "LOADING",
                     12.0,
-                    MUTED,
+                    muted(),
                     true,
                     3.0,
                 );
@@ -843,7 +847,7 @@ impl App {
                     Align2::CENTER_CENTER,
                     "NO PICTURE",
                     12.0,
-                    MUTED,
+                    muted(),
                     true,
                     3.0,
                 );
@@ -879,7 +883,7 @@ impl App {
             Align2::LEFT_TOP,
             &synth.name,
             34.0,
-            INK,
+            fg(),
             false,
             0.0,
             right - x - if tools > 0.0 { tools + 4.0 } else { 0.0 },
@@ -915,17 +919,17 @@ impl App {
             Status::NoRelease => (
                 Dot::Empty,
                 format!("NO {} RELEASE YET", self.platform.label()),
-                MUTED,
+                muted(),
             ),
             Status::NotInstalled => (
                 Dot::Empty,
                 format!("NOT INSTALLED · {}", latest.clone().unwrap_or_default()),
-                INK2,
+                fg2(),
             ),
             Status::UpToDate(v) => (
                 Dot::Ink,
                 format!("INSTALLED · {}", version::display(v)),
-                INK2,
+                fg2(),
             ),
             Status::InstalledOnly(v) => (
                 Dot::Ink,
@@ -934,7 +938,7 @@ impl App {
                     v.as_deref()
                         .map_or("VERSION UNKNOWN".into(), version::display)
                 ),
-                INK2,
+                fg2(),
             ),
             Status::Outdated(from) => (
                 Dot::Accent,
@@ -943,7 +947,7 @@ impl App {
                     from.as_deref().map_or("UNKNOWN".into(), version::display),
                     latest.clone().unwrap_or_default()
                 ),
-                ACCENT_TEXT,
+                accent_text(),
             ),
         };
         let sy = name.max.y + 14.0;
@@ -964,7 +968,7 @@ impl App {
                 Align2::LEFT_TOP,
                 "PRE-RELEASE",
                 13.0,
-                MUTED,
+                muted(),
                 true,
                 3.0,
                 right - sr.max.x - 16.0,
@@ -976,7 +980,7 @@ impl App {
             pos2(x, sy + 30.0),
             &synth.description,
             15.0,
-            INK2,
+            fg2(),
             right - x,
             3,
         );
@@ -1062,7 +1066,7 @@ impl App {
                 Align2::LEFT_BOTTOM,
                 &label,
                 12.0,
-                INK2,
+                fg2(),
                 true,
                 2.0,
                 left_end - x,
@@ -1074,7 +1078,7 @@ impl App {
                 pos2(x, by - 18.0),
                 &format!("Failed: {err}"),
                 13.0,
-                ACCENT_TEXT,
+                accent_text(),
                 (left_end - x).max(120.0),
                 2,
             );
@@ -1105,7 +1109,7 @@ impl App {
                     Align2::LEFT_CENTER,
                     &text,
                     12.0,
-                    MUTED,
+                    muted(),
                     true,
                     2.0,
                     left_end - x,
@@ -1122,7 +1126,7 @@ impl App {
         let mut y = area.min.y + 40.0;
         let mut changed = false;
 
-        cx.caption(pos2(x, y), "PLUGIN FORMATS", INK2);
+        cx.caption(pos2(x, y), "PLUGIN FORMATS", fg2());
         let mut cx_x = vx;
         for &f in self.platform.formats() {
             let on = self.settings.formats.contains(&f);
@@ -1143,7 +1147,7 @@ impl App {
         }
         y += 60.0;
 
-        cx.caption(pos2(x, y), "INSTALL FOR", INK2);
+        cx.caption(pos2(x, y), "INSTALL FOR", fg2());
         let mut sx = vx;
         for (scope, label) in [(Scope::User, "THIS USER"), (Scope::AllUsers, "ALL USERS")] {
             let w = cx.capsule_width(label).max(150.0);
@@ -1177,7 +1181,7 @@ impl App {
                 Align2::LEFT_CENTER,
                 &note,
                 13.0,
-                MUTED,
+                muted(),
                 false,
                 0.0,
                 area.max.x - 34.0 - sx - 12.0,
@@ -1187,7 +1191,7 @@ impl App {
 
         let targets = self.targets();
         for &f in self.platform.formats() {
-            cx.caption(pos2(x, y), &format!("{} FOLDER", f.label()), INK2);
+            cx.caption(pos2(x, y), &format!("{} FOLDER", f.label()), fg2());
             let dir = targets.plugin_dirs.get(&f);
             // CHANGE picks a folder of the user's own, RESET goes back to the default;
             // either moves what is installed (see `relocate`).
@@ -1227,20 +1231,20 @@ impl App {
                 Align2::LEFT_TOP,
                 &shown,
                 15.0,
-                INK,
+                fg(),
                 false,
                 0.0,
                 bx - 12.0 - vx,
             );
             y += 52.0;
         }
-        cx.caption(pos2(x, y), "EXTRA FILES", INK2);
+        cx.caption(pos2(x, y), "EXTRA FILES", fg2());
         cx.text_fit(
             pos2(vx, y - 2.0),
             Align2::LEFT_TOP,
             &platform::shown(&targets.data_root),
             15.0,
-            INK,
+            fg(),
             false,
             0.0,
             area.max.x - 34.0 - vx,
@@ -1250,7 +1254,7 @@ impl App {
             pos2(vx, y),
             "Standalone apps and sound libraries go in a folder per synth here, for this user. A changed plugin folder applies to all synths: what is installed moves there, with the administrator prompt if the folder needs it. Make sure your host scans it. On macOS the manager also clears the quarantine flag from everything it installs.",
             13.0,
-            MUTED,
+            muted(),
             (area.max.x - 40.0 - vx).max(200.0),
             3,
         );
@@ -1258,7 +1262,29 @@ impl App {
         cx.hline(x, area.max.x - 34.0, y);
         y += 36.0;
 
-        cx.caption(pos2(x, y), "RELEASES", INK2);
+        cx.caption(pos2(x, y), "THEME", fg2());
+        let mut sx = vx;
+        for (theme, label) in [
+            (Theme::Light, "LIGHT"),
+            (Theme::Dark, "DARK"),
+            (Theme::System, "SYSTEM"),
+        ] {
+            let w = cx.capsule_width(label).max(120.0);
+            let r = Rect::from_min_size(
+                pos2(sx, y + 8.0 - style::BUTTON_H / 2.0),
+                vec2(w, style::BUTTON_H),
+            );
+            if cx.capsule(r, label, self.settings.theme == theme, ("theme", label))
+                && self.settings.theme != theme
+            {
+                self.settings.theme = theme;
+                changed = true;
+            }
+            sx += w + 12.0;
+        }
+        y += 60.0;
+
+        cx.caption(pos2(x, y), "RELEASES", fg2());
         let r = Rect::from_min_size(
             pos2(vx, y + 8.0 - style::BUTTON_H / 2.0),
             vec2(200.0, style::BUTTON_H),
@@ -1277,13 +1303,13 @@ impl App {
             Align2::LEFT_CENTER,
             note,
             13.0,
-            MUTED,
+            muted(),
             false,
             0.0,
             area.max.x - 34.0 - r.max.x - 12.0,
         );
         y += 60.0;
-        cx.caption(pos2(x, y), "MANAGER", INK2);
+        cx.caption(pos2(x, y), "MANAGER", fg2());
         let r = Rect::from_min_size(
             pos2(vx, y + 8.0 - style::BUTTON_H / 2.0),
             vec2(200.0, style::BUTTON_H),
@@ -1304,17 +1330,17 @@ impl App {
         }
         y += 44.0;
         let (line, color) = match &self.manager {
-            Manager::Checking => ("CHECKING FOR A NEWER MANAGER".to_owned(), INK2),
-            Manager::UpToDate => (format!("{} IS THE LATEST", selfupdate::CURRENT), MUTED),
+            Manager::Checking => ("CHECKING FOR A NEWER MANAGER".to_owned(), fg2()),
+            Manager::UpToDate => (format!("{} IS THE LATEST", selfupdate::CURRENT), muted()),
             Manager::Available(r) => (
                 format!("{} AVAILABLE", version::display(&r.tag)),
-                ACCENT_TEXT,
+                accent_text(),
             ),
-            Manager::Downloading(..) => ("DOWNLOADING THE UPDATE".to_owned(), INK2),
-            Manager::Ready(v, _) => (format!("{v} INSTALLED · RESTART TO USE IT"), ACCENT_TEXT),
+            Manager::Downloading(..) => ("DOWNLOADING THE UPDATE".to_owned(), fg2()),
+            Manager::Ready(v, _) => (format!("{v} INSTALLED · RESTART TO USE IT"), accent_text()),
             Manager::Failed(e) => (
                 format!("UPDATE CHECK FAILED · {}", e.to_uppercase()),
-                ACCENT_TEXT,
+                accent_text(),
             ),
         };
         cx.text_fit(
@@ -1338,7 +1364,7 @@ impl App {
                 Align2::LEFT_TOP,
                 e,
                 13.0,
-                ACCENT_TEXT,
+                accent_text(),
                 false,
                 0.0,
                 area.max.x - 34.0 - vx,
@@ -1359,8 +1385,14 @@ impl eframe::App for App {
         while let Ok(e) = self.events.try_recv() {
             self.handle(ctx, e);
         }
+        let dark = match self.settings.theme {
+            Theme::Light => false,
+            Theme::Dark => true,
+            Theme::System => ctx.system_theme() == Some(egui::Theme::Dark),
+        };
+        style::set_dark(ctx, dark);
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(style::BG))
+            .frame(egui::Frame::NONE.fill(style::bg()))
             .show(ctx, |ui| {
                 let full = ui.max_rect();
                 let (w, h) = (full.width(), full.height());
