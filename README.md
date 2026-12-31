@@ -3,7 +3,7 @@
 Installs and updates the [zerosize-audio](https://github.com/zerosize-audio) synths on
 macOS, Windows and Linux, and keeps itself up to date.
 
-![The synth list](docs/synths.png)
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/synths-dark.png"><img src="docs/synths.png" alt="The synth list"></picture>
 
 Each synth shows a screenshot, a description, the latest release and whether it is
 installed, up to date or out of date. **INSTALL ALL** installs every synth you don't have
@@ -20,16 +20,16 @@ Every version with a download for your system has its own **INSTALL** button, so
 back to an older one. It replaces the installed version just as an update would, and the card
 then offers **UPDATE** to the latest again.
 
-![A changelog](docs/changelog.png)
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/changelog-dark.png"><img src="docs/changelog.png" alt="A changelog"></picture>
 
 **SETTINGS › THEME** switches between the black-on-white look and a dark one, or follows
-your system's setting.
+your system's setting. The screenshots in this README follow your GitHub theme.
 
-![The dark theme](docs/dark.png)
+![The dark theme](docs/synths-dark.png)
 
 | | |
 |---|---|
-| ![Updates](docs/updates.png) **UPDATES**: what has a newer release | ![Settings](docs/settings.png) **SETTINGS**: formats, folders, pre-releases, self-update |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/updates-dark.png"><img src="docs/updates.png" alt="Updates"></picture> **UPDATES**: what has a newer release | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/settings-dark.png"><img src="docs/settings.png" alt="Settings"></picture> **SETTINGS**: formats, folders, pre-releases, self-update |
 
 ## The synths
 
