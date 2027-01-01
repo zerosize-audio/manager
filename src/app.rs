@@ -9,7 +9,7 @@ use eframe::egui::{
     self, Align2, CornerRadius, Rect, Sense, StrokeKind, TextureHandle, pos2, vec2,
 };
 
-use crate::catalog::{Release, Synth};
+use crate::catalog::{Kind, Release, Synth};
 use crate::changelog::{Block, Note};
 use crate::install::{self, Phase};
 use crate::platform::{self, Platform};
@@ -27,6 +27,10 @@ const SHOT_W: f32 = 352.0;
 const SHOT_H: f32 = 200.0;
 /// The most versions an open changelog shows; the rest are on GitHub.
 const NOTES_MAX: usize = 8;
+/// The height of a section heading (SYNTHS, FX) in the list.
+const SECTION: f32 = 64.0;
+/// The space between the header's counters.
+const GAP: f32 = 32.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -412,7 +416,8 @@ impl App {
         let count = |f: &dyn Fn(&Status) -> bool| {
             self.synths.iter().filter(|s| f(&self.status_of(s))).count()
         };
-        let total = self.synths.len();
+        let of_kind = |k: Kind| self.synths.iter().filter(|s| s.kind == k).count();
+        let (synths, fx) = (of_kind(Kind::Synth), of_kind(Kind::Fx));
         let installed = count(&|s| {
             matches!(
                 s,
@@ -497,16 +502,32 @@ impl App {
         }
         // The counters, then the status line, in what the buttons leave.
         let mut x = 200.0;
-        for (label, n, hot) in [
-            ("SYNTHS", total, false),
+        let counters = [
+            ("SYNTHS", synths, false),
+            ("FX", fx, false),
             ("INSTALLED", installed, false),
             ("UPDATES", updates, updates > 0),
-        ] {
-            // Only the counters that fit left of the buttons.
-            let width = cx.text_width(label, 13.0, true, 3.0)
+        ];
+
+        let width = |label: &str, n: usize| {
+            cx.text_width(label, 13.0, true, 3.0)
                 + 12.0
-                + cx.text_width(&n.to_string(), 18.0, true, 1.0);
-            if x + width > right - 24.0 {
+                + cx.text_width(&n.to_string(), 18.0, true, 1.0)
+        };
+        // FX only once there is one, and dropped first when the counters don't all fit.
+        let all: f32 = counters
+            .iter()
+            .map(|&(l, n, _)| width(l, n) + GAP)
+            .sum::<f32>()
+            - GAP;
+        let room = right - 24.0 - x;
+        let fx_shown = fx > 0 && all <= room;
+        for (label, n, hot) in counters
+            .into_iter()
+            .filter(|&(l, _, _)| l != "FX" || fx_shown)
+        {
+            // Only the counters that fit left of the buttons.
+            if x + width(label, n) > right - 24.0 {
                 break;
             }
             let r = cx.caption(pos2(x, y - 8.0), label, fg2());
@@ -519,7 +540,7 @@ impl App {
                 true,
                 1.0,
             );
-            x = v.max.x + 40.0;
+            x = v.max.x + GAP;
         }
         // The status line.
         if x + cx.text_width(&status, 12.0, true, 2.0) < right - 12.0 {
@@ -579,8 +600,9 @@ impl App {
         }
     }
 
+    /// The synths the page lists, instruments first, then effects.
     fn visible(&self) -> Vec<usize> {
-        (0..self.synths.len())
+        let mut rows: Vec<usize> = (0..self.synths.len())
             .filter(|&i| {
                 let st = self.status_of(&self.synths[i]);
                 match self.page {
@@ -593,7 +615,9 @@ impl App {
                     Page::Available => matches!(st, Status::NotInstalled | Status::NoRelease),
                 }
             })
-            .collect()
+            .collect();
+        rows.sort_by_key(|&i| self.synths[i].kind);
+        rows
     }
 
     fn list(&mut self, ui: &mut egui::Ui, area: Rect) {
@@ -627,11 +651,28 @@ impl App {
             .auto_shrink(false)
             .show(&mut child, |ui| {
                 let width = ui.available_width();
+                // Sections only once there are effects: a list of synths alone needs none.
+                let sections = self.synths.iter().any(|s| s.kind != Kind::Synth);
+                let mut kind = None;
                 for (k, &i) in rows.iter().enumerate() {
+                    let first = kind != Some(self.synths[i].kind);
+                    if sections && first {
+                        kind = Some(self.synths[i].kind);
+                        let (r, _) = ui.allocate_exact_size(vec2(width, SECTION), Sense::hover());
+                        let cx = Cx { ui };
+                        if k > 0 {
+                            cx.hline(r.min.x + 34.0, r.max.x - 34.0, r.min.y);
+                        }
+                        cx.caption(
+                            pos2(r.min.x + 34.0, r.max.y - 26.0),
+                            self.synths[i].kind.label(),
+                            fg2(),
+                        );
+                    }
                     let (rect, _) = ui.allocate_exact_size(vec2(width, CARD), Sense::hover());
                     if ui.is_rect_visible(rect) {
                         let mut cx = Cx { ui };
-                        if k > 0 {
+                        if k > 0 && !(sections && first) {
                             cx.hline(rect.min.x + 34.0, rect.max.x - 34.0, rect.min.y);
                         }
                         self.card(&mut cx, rect, i);
@@ -1439,6 +1480,7 @@ mod tests {
             screenshot_url: None,
             plugins: vec!["VXT Emulator".into()],
             formerly: Vec::new(),
+            kind: crate::catalog::Kind::Synth,
             html_url: String::new(),
             os_url: None,
             changelog: Vec::new(),

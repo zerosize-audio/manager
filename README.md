@@ -47,6 +47,14 @@ Every synth the organisation shares, as of December 2026. The manager lists each
 | <a href="https://github.com/zerosize-audio/spacelab"><img src="https://raw.githubusercontent.com/zerosize-audio/spacelab/ac95a3693b98d5a7848b4ee4334bd6acba286b42/docs/editor.jpg" width="360" alt="spacelab"></a> | **[spacelab](https://github.com/zerosize-audio/spacelab)**<br>A patchable model of the Buchla Skylab system: ten modules, 176 sockets, cables you drag between them and four voices. Pre-alpha, for Apple silicon Macs and Linux only. Not affiliated with Buchla. |
 | <a href="https://github.com/zerosize-audio/eight-rs"><img src="https://raw.githubusercontent.com/zerosize-audio/eight-rs/HEAD/docs/media/home.png" width="360" alt="eight-rs"></a> | **[eight-rs](https://github.com/zerosize-audio/eight-rs)**<br>A Yamaha FS1R: eight FM operators and eight formant operators in each of four parts, so it does glassy electric pianos as well as vowels and choirs. The sound comes from FSVR, an open-source rewrite of the FS1R's engine. It plays without a ROM; bring an EPROM image for the factory library. |
 
+### FX
+
+The effects are listed in a section of their own, after the synths.
+
+| | |
+|---|---|
+| <a href="https://github.com/zerosize-audio/array"><img src="https://raw.githubusercontent.com/zerosize-audio/array/HEAD/docs/media/sound.png" width="360" alt="array"></a> | **[array](https://github.com/zerosize-audio/array)**<br>An audio effect that puts up to 16 cursors on a pad and gives each its own voice: a string, a filter band, a tape head, a grain, a partial or a point in a room. Three slots run one engine each, tied together by a modulation graph and a 4x4 grid of scenes. |
+
 ## Install
 
 Download the zip for your system from the
@@ -134,6 +142,10 @@ Plugins found in the usual folders that the manager did not install count as
 
 [`catalog.json`](catalog.json) names the synths, with their descriptions, screenshots and
 plugin names.
+
+An effect is marked `"kind": "fx"` and is listed under **FX**, after the synths; the header
+counts it separately. Entries without a `kind` are synths, and so are repositories the
+manager finds by itself.
 
 A renamed synth lists its old plugin names under `formerly`. Installing it removes those
 copies in the formats being installed, whoever put them there, so hosts don't find the same

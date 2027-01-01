@@ -44,6 +44,27 @@ pub struct CatalogEntry {
     /// for a heading on getting the OS or firmware.
     #[serde(default)]
     pub os: Option<String>,
+    /// An instrument (`synth`, the default) or an effect (`fx`), listed in its own section.
+    #[serde(default)]
+    pub kind: Kind,
+}
+
+/// What a plugin is, for the list's sections.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    #[default]
+    Synth,
+    Fx,
+}
+
+impl Kind {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Synth => "SYNTHS",
+            Self::Fx => "FX",
+        }
+    }
 }
 
 pub fn embedded() -> CatalogFile {
@@ -61,6 +82,8 @@ pub struct Synth {
     /// The plugins' bundle names before the synth was renamed.
     #[serde(default)]
     pub formerly: Vec<String>,
+    #[serde(default)]
+    pub kind: Kind,
     pub html_url: String,
     /// The page that explains how to get the synth's OS, when it needs one.
     #[serde(default)]
@@ -110,6 +133,17 @@ impl Synth {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effects_are_marked_and_synths_are_the_default() {
+        let f: CatalogFile = serde_json::from_str(
+            r#"{"synths": [{"repo": "a", "name": "a"}, {"repo": "b", "name": "b", "kind": "fx"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(f.synths[0].kind, Kind::Synth);
+        assert_eq!(f.synths[1].kind, Kind::Fx);
+        assert!(embedded().synths.iter().any(|e| e.kind == Kind::Fx));
+    }
 
     #[test]
     fn the_embedded_catalog_reads() {

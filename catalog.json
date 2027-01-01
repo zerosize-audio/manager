@@ -46,6 +46,7 @@
     {
       "repo": "array",
       "name": "array",
+      "kind": "fx",
       "description": "An audio effect that puts up to 16 cursors on a pad and gives each its own voice: a string, a filter band, a tape head, a grain, a partial or a point in a room. Three slots run one engine each, tied together by a modulation graph and a 4x4 grid of scenes.",
       "screenshot": "docs/media/sound.png",
       "plugins": ["Array"]

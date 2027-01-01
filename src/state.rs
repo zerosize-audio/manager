@@ -236,6 +236,7 @@ mod tests {
             screenshot_url: None,
             plugins: vec!["digicore".into()],
             formerly: Vec::new(),
+            kind: crate::catalog::Kind::Synth,
             html_url: String::new(),
             os_url: None,
             release: None,
