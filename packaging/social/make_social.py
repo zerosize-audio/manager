@@ -1,7 +1,11 @@
 """Draws the repository's social card (GitHub's social preview, 1280 x 640).
 
 Run from the repository root: python3 packaging/social/make_social.py
-Reads docs/synths.png and assets/icon/icon.png; writes docs/social.png.
+Reads docs/social-app.png and assets/icon/icon.png; writes docs/social.png.
+
+docs/social-app.png is the synth list with nothing installed and no version numbers, so the
+card doesn't go stale with every release: run the manager with
+ZEROSIZE_MANAGER_NO_VERSIONS=1 in a 1200 x 860 window and take a screenshot.
 Upload it in the repository's Settings > General > Social preview.
 """
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -48,7 +52,7 @@ d = ImageDraw.Draw(img)
 s = lambda v: round(v * K)  # noqa: E731
 
 # The app, bleeding off the right and bottom edges, on a soft shadow.
-shot = Image.open("docs/synths.png").convert("RGB")
+shot = Image.open("docs/social-app.png").convert("RGB")
 sw = s(790)
 shot = shot.resize((sw, round(shot.height * sw / shot.width)), Image.LANCZOS)
 sx, sy = s(600), s(96)

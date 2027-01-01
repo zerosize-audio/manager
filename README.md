@@ -218,9 +218,10 @@ writes `assets/icon/`: the window icon, the Windows `.ico` built into the `.exe`
 macOS `.icns` CI puts in the app bundle.
 
 [`packaging/social/make_social.py`](packaging/social/make_social.py) draws the social card,
-[`docs/social.png`](docs/social.png) (1280 × 640), from the icon and `docs/synths.png`. It is
-shown when the repository is linked once uploaded under **Settings › General › Social
-preview**.
+[`docs/social.png`](docs/social.png) (1280 × 640), from the icon and `docs/social-app.png`:
+the synth list with nothing installed, taken with `ZEROSIZE_MANAGER_NO_VERSIONS=1` so that
+no version numbers show and the card doesn't go stale with each release. It is shown when
+the repository is linked once uploaded under **Settings › General › Social preview**.
 
 ## Licence
 

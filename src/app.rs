@@ -126,6 +126,8 @@ pub struct App {
     /// Synths whose open changelog shows every version, not only the latest few.
     all_versions: HashSet<String>,
     errors: HashMap<String, String>,
+    /// For the social card: status lines without version numbers, which go stale.
+    hide_versions: bool,
     manager: Manager,
     page: Page,
     started: Instant,
@@ -163,6 +165,7 @@ impl App {
                 .unwrap_or_default(),
             all_versions: HashSet::new(),
             errors: HashMap::new(),
+            hide_versions: std::env::var_os("ZEROSIZE_MANAGER_NO_VERSIONS").is_some(),
             manager: Manager::Checking,
             // For documentation screenshots: start on another tab.
             page: match std::env::var("ZEROSIZE_MANAGER_PAGE").as_deref() {
@@ -990,6 +993,11 @@ impl App {
                 ),
                 accent_text(),
             ),
+        };
+        let line = if self.hide_versions {
+            line.split(" · ").next().unwrap_or_default().to_owned()
+        } else {
+            line
         };
         let sy = name.max.y + 14.0;
         cx.dot(pos2(x + 4.0, sy + 13.0 * 0.5 + 1.0), dot);
