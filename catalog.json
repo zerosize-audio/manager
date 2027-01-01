@@ -42,6 +42,13 @@
       "description": "A Yamaha FS1R: eight FM operators and eight formant operators in each of four parts, so it does glassy electric pianos as well as vowels and choirs. The sound comes from FSVR, an open-source rewrite of the FS1R's engine. It plays without a ROM; bring an EPROM image for the factory library.",
       "screenshot": "docs/media/home.png",
       "plugins": ["eight-rs"]
+    },
+    {
+      "repo": "array",
+      "name": "array",
+      "description": "An audio effect that puts up to 16 cursors on a pad and gives each its own voice: a string, a filter band, a tape head, a grain, a partial or a point in a room. Three slots run one engine each, tied together by a modulation graph and a 4x4 grid of scenes.",
+      "screenshot": "docs/media/sound.png",
+      "plugins": ["Array"]
     }
   ],
   "exclude": ["manager", ".github", "heliosyn"]
