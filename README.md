@@ -54,6 +54,7 @@ The effects are listed in a section of their own, after the synths.
 | | |
 |---|---|
 | <a href="https://github.com/zerosize-audio/array"><img src="https://raw.githubusercontent.com/zerosize-audio/array/HEAD/docs/media/sound.png" width="360" alt="array"></a> | **[array](https://github.com/zerosize-audio/array)**<br>An audio effect that puts up to 16 cursors on a pad and gives each its own voice: a string, a filter band, a tape head, a grain, a partial or a point in a room. Three slots run one engine each, tied together by a modulation graph and a 4x4 grid of scenes. |
+| <a href="https://github.com/zerosize-audio/polysat"><img src="https://raw.githubusercontent.com/zerosize-audio/polysat/HEAD/plugin/docs/sound.png" width="360" alt="polysat"></a> | **[polysat](https://github.com/zerosize-audio/polysat)**<br>A saturator with three types of saturation: a polynomial that cannot alias below 20 kHz, tanh, and tanh on three bands. It lights the part of the curve your sound uses and shows the harmonics it makes. Mid and side can have knobs of their own. |
 
 ## Install
 

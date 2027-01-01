@@ -50,6 +50,14 @@
       "description": "An audio effect that puts up to 16 cursors on a pad and gives each its own voice: a string, a filter band, a tape head, a grain, a partial or a point in a room. Three slots run one engine each, tied together by a modulation graph and a 4x4 grid of scenes.",
       "screenshot": "docs/media/sound.png",
       "plugins": ["Array"]
+    },
+    {
+      "repo": "polysat",
+      "name": "polysat",
+      "kind": "fx",
+      "description": "A saturator with three types of saturation: a polynomial that cannot alias below 20 kHz, tanh, and tanh on three bands. It lights the part of the curve your sound uses and shows the harmonics it makes. Mid and side can have knobs of their own.",
+      "screenshot": "plugin/docs/sound.png",
+      "plugins": ["Polysat"]
     }
   ],
   "exclude": ["manager", ".github", "heliosyn"]
